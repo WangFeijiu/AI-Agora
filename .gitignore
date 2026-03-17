@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+*.key
+
+# Test outputs
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+test-results/
+playwright-report/
+coverage/
+
+# Build outputs
+dist/
+build/
+*.egg-info/
+.next/
+out/
+
+# Demo files
+demo_*.enc
+demo_*.json
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+
+# OS files
+Thumbs.db
+.DS_Store

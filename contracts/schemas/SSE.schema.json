@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidebate.local/schemas/SSE.schema.json",
+  "title": "SSE Payload Schema",
+  "description": "Server-Sent Events (SSE) Payload 结构定义",
+  "type": "object",
+  "required": ["event", "id", "data"],
+  "properties": {
+    "event": {
+      "type": "string",
+      "description": "SSE 事件类型",
+      "enum": [
+        "model:stream:start",
+        "model:stream:chunk",
+        "model:stream:end",
+        "model:stream:error",
+        "state:change",
+        "debate:round:start",
+        "debate:round:end",
+        "summary:complete",
+        "health:check"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "description": "消息 ID，用于断点续传",
+      "pattern": "^msg-[0-9]+$"
+    },
+    "data": {
+      "type": "object",
+      "description": "消息数据（JSON 字符串，遵循 EventPayload.schema.json）",
+      "properties": {
+        "modelId": {
+          "type": "string"
+        },
+        "chunk": {
+          "type": "string"
+        },
+        "tokenCount": {
+          "type": "integer"
+        },
+        "isComplete": {
+          "type": "boolean"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      }
+    },
+    "retry": {
+      "type": "integer",
+      "description": "重连间隔（毫秒），可选字段",
+      "default": 3000
+    }
+  },
+  "examples": [
+    {
+      "event": "model:stream:chunk",
+      "id": "msg-001",
+      "data": {
+        "modelId": "gpt-4",
+        "chunk": "Hello",
+        "tokenCount": 1,
+        "isComplete": false
+      }
+    },
+    {
+      "event": "state:change",
+      "id": "msg-002",
+      "data": {
+        "from": "multi_gen",
+        "to": "debating"
+      }
+    }
+  ]
+}

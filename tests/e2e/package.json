@@ -1,0 +1,21 @@
+{
+  "name": "ai-debate-e2e-tests",
+  "version": "1.0.0",
+  "description": "End-to-End tests for AI Debate System",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:debug": "playwright test --debug",
+    "test:ui": "playwright test --ui",
+    "test:report": "playwright show-report",
+    "test:expand": "playwright test e2e-expand.spec.ts",
+    "test:debate": "playwright test e2e-debate.spec.ts",
+    "test:summary": "playwright test e2e-summary.spec.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.42.0",
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.3"
+  }
+}

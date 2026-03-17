@@ -1,0 +1,22 @@
+# Backend Dependencies for Epic 2.1: Model Orchestrator
+
+# Async HTTP Client
+httpx>=0.25.0
+
+# FastAPI (for future SSE integration)
+fastapi>=0.104.0
+uvicorn>=0.24.0
+
+# Python Standard Library (no installation needed)
+# - asyncio
+# - dataclasses
+# - typing
+# - logging
+# - time
+# - enum
+
+# Optional: Development Dependencies
+# pytest>=7.4.0
+# pytest-asyncio>=0.21.0
+# black>=23.0.0
+# mypy>=1.6.0

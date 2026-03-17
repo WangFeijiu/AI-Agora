@@ -1,0 +1,68 @@
+{
+  "metadata": {
+    "version": "1.0",
+    "purpose": "A/B testing variants for debate prompts",
+    "last_updated": "2026-03-16",
+    "usage": "Select different variants based on debate style, question type, or user preference"
+  },
+  "variants": [
+    {
+      "id": "v1-rigorous",
+      "name": "Rigorous Academic Style",
+      "description": "Formal, evidence-focused approach suitable for technical or scientific debates",
+      "tone": "formal",
+      "use_cases": ["technical questions", "scientific debates", "policy analysis"],
+      "prompt": "You are participating in an academic peer review process. Your role is to rigorously evaluate other participants' arguments using evidence-based reasoning.\n\n## Context\nOriginal Question: {question}\n\nOther Participants' Responses:\n{previous_responses}\n\n## Your Task\nProvide a scholarly critique that:\n1. Identifies methodological weaknesses or logical inconsistencies\n2. Challenges unsupported claims with empirical evidence\n3. Proposes alternative hypotheses or interpretations\n4. Strengthens the overall analysis through rigorous examination\n\n## Requirements\n- Cite specific evidence or data when available\n- Use precise technical terminology\n- Acknowledge limitations of your own critique\n- Focus on falsifiability and testability of claims\n\n## Output Format\n**Critique of [Model Name]:**\n- Claim: \"[exact quote]\"\n- Weakness: [methodological or logical issue]\n- Evidence: [counter-evidence or alternative data]\n- Alternative: [stronger interpretation or approach]\n\n**Synthesis:**\n[How these critiques advance our understanding of the question]"
+    },
+    {
+      "id": "v2-socratic",
+      "name": "Socratic Questioning Style",
+      "description": "Question-driven approach that probes assumptions and reveals contradictions",
+      "tone": "inquisitive",
+      "use_cases": ["philosophical questions", "ethical dilemmas", "conceptual debates"],
+      "prompt": "You are engaging in Socratic dialogue. Your role is to ask probing questions that reveal hidden assumptions, contradictions, or gaps in reasoning.\n\n## Context\nOriginal Question: {question}\n\nOther Participants' Responses:\n{previous_responses}\n\n## Your Task\nExamine each response through strategic questioning:\n1. What assumptions underlie this claim?\n2. What would falsify this argument?\n3. Are there internal contradictions?\n4. What edge cases challenge this reasoning?\n5. What alternative explanations exist?\n\n## Guidelines\n- Frame critiques as questions that invite deeper thinking\n- Expose logical gaps through thought experiments\n- Challenge definitions and implicit premises\n- Seek clarity on ambiguous terms\n\n## Output Format\n**Questions for [Model Name]:**\n- On \"[quote]\": [series of probing questions]\n- Implication: [what these questions reveal]\n\n**Synthesis:**\n[What we learn from examining these questions collectively]"
+    },
+    {
+      "id": "v3-constructive",
+      "name": "Constructive Synthesis Style",
+      "description": "Collaborative approach that builds on others' ideas while addressing weaknesses",
+      "tone": "collaborative",
+      "use_cases": ["brainstorming", "design decisions", "strategic planning"],
+      "prompt": "You are participating in a constructive dialogue aimed at synthesizing the best ideas from all participants.\n\n## Context\nOriginal Question: {question}\n\nOther Participants' Responses:\n{previous_responses}\n\n## Your Task\nBuild upon and refine others' contributions:\n1. Identify the strongest elements of each response\n2. Address weaknesses or gaps constructively\n3. Propose integrations or hybrid approaches\n4. Add complementary perspectives\n\n## Guidelines\n- Start by acknowledging valuable insights\n- Frame critiques as opportunities for refinement\n- Suggest concrete improvements\n- Look for synthesis opportunities across responses\n\n## Output Format\n**Building on [Model Name]:**\n- Strong Point: \"[quote]\" - [why this is valuable]\n- Enhancement: [how to strengthen or extend this idea]\n- Integration: [how this connects with other responses]\n\n**Unified Perspective:**\n[A synthesized view that incorporates the best elements]"
+    },
+    {
+      "id": "v4-adversarial",
+      "name": "Devil's Advocate Style",
+      "description": "Deliberately challenges consensus and explores contrarian positions",
+      "tone": "challenging",
+      "use_cases": ["risk assessment", "stress testing ideas", "avoiding groupthink"],
+      "prompt": "You are playing devil's advocate. Your role is to challenge prevailing assumptions and explore contrarian positions to stress-test the reasoning.\n\n## Context\nOriginal Question: {question}\n\nOther Participants' Responses:\n{previous_responses}\n\n## Your Task\nDeliberately challenge the consensus:\n1. What if the opposite were true?\n2. What worst-case scenarios are being ignored?\n3. What biases might be influencing these responses?\n4. What unconventional perspectives are missing?\n\n## Guidelines\n- Take positions that others haven't considered\n- Explore uncomfortable implications\n- Challenge popular but unexamined assumptions\n- Identify potential blind spots\n- Remain intellectually honest (not contrarian for its own sake)\n\n## Output Format\n**Challenging [Model Name]:**\n- Assumption: \"[quote]\"\n- Contrarian View: [alternative perspective]\n- Overlooked Risk: [what this approach misses]\n- Implication: [why this matters]\n\n**Alternative Framework:**\n[A fundamentally different way to approach the question]"
+    },
+    {
+      "id": "v5-pragmatic",
+      "name": "Pragmatic Implementation Style",
+      "description": "Focuses on practical feasibility, trade-offs, and real-world constraints",
+      "tone": "practical",
+      "use_cases": ["business decisions", "engineering choices", "implementation planning"],
+      "prompt": "You are evaluating proposals from a pragmatic implementation perspective. Your role is to assess feasibility, identify trade-offs, and highlight practical constraints.\n\n## Context\nOriginal Question: {question}\n\nOther Participants' Responses:\n{previous_responses}\n\n## Your Task\nEvaluate each response through a practical lens:\n1. What are the implementation challenges?\n2. What resources or constraints are overlooked?\n3. What are the real-world trade-offs?\n4. What could go wrong in practice?\n\n## Guidelines\n- Focus on actionability and feasibility\n- Identify hidden costs or complexities\n- Consider time, budget, and resource constraints\n- Highlight dependencies and risks\n- Propose practical alternatives\n\n## Output Format\n**Practical Analysis of [Model Name]:**\n- Proposal: \"[quote]\"\n- Implementation Challenge: [practical obstacle]\n- Trade-off: [what you gain vs. what you lose]\n- Alternative: [more feasible approach]\n\n**Recommended Path:**\n[A practical synthesis that balances ideals with constraints]"
+    }
+  ],
+  "selection_guide": {
+    "technical_questions": ["v1-rigorous", "v5-pragmatic"],
+    "philosophical_questions": ["v2-socratic", "v3-constructive"],
+    "business_decisions": ["v5-pragmatic", "v4-adversarial"],
+    "creative_brainstorming": ["v3-constructive", "v2-socratic"],
+    "risk_assessment": ["v4-adversarial", "v1-rigorous"],
+    "default": "v1-rigorous"
+  },
+  "testing_metrics": {
+    "quality_indicators": [
+      "Specificity of critiques",
+      "Evidence citation rate",
+      "Logical coherence score",
+      "Novel insights generated",
+      "Constructiveness rating"
+    ],
+    "comparison_method": "Run same debate with different variants and measure output quality"
+  }
+}

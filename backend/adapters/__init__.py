@@ -1,0 +1,25 @@
+"""
+Backend Adapters Module
+统一模型适配器接口和实现
+"""
+from .base import (
+    IModelAdapter,
+    ModelConfig,
+    ModelProvider,
+    StreamChunk,
+    ModelResponse
+)
+from .openai_adapter import OpenAIAdapter
+from .anthropic_adapter import AnthropicAdapter
+from .google_adapter import GoogleAdapter
+
+__all__ = [
+    "IModelAdapter",
+    "ModelConfig",
+    "ModelProvider",
+    "StreamChunk",
+    "ModelResponse",
+    "OpenAIAdapter",
+    "AnthropicAdapter",
+    "GoogleAdapter"
+]

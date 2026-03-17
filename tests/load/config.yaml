@@ -1,0 +1,114 @@
+# 负载测试配置文件
+
+# 服务端点
+backend_url: "http://localhost:8000"
+frontend_url: "http://localhost:3000"
+
+# 负载测试配置
+load_test:
+  # 并发用户数配置
+  users:
+    - 10    # 基础负载
+    - 50    # 中等负载
+    - 100   # 高负载
+
+  # 测试持续时间
+  duration: "60s"
+
+  # 用户生成速率（每秒）
+  spawn_rate: 10
+
+  # 超时配置（秒）
+  timeout: 60
+
+  # 模型列表
+  models:
+    - "gpt-4"
+    - "claude-3-opus"
+    - "gemini-pro"
+    - "gpt-3.5-turbo"
+    - "claude-3-sonnet"
+    - "claude-3-haiku"
+    - "gemini-1.5-pro"
+    - "llama-3-70b"
+    - "mistral-large"
+    - "command-r-plus"
+
+# 内存测试配置
+memory_test:
+  # 后端测试
+  backend:
+    # 测试轮数
+    rounds: 10
+
+    # 内存增长阈值（MB）
+    threshold_mb: 500
+
+    # 快照间隔（秒）
+    snapshot_interval: 5
+
+  # 前端测试
+  frontend:
+    # 测试轮数
+    rounds: 10
+
+    # 内存增长阈值（MB）
+    threshold_mb: 500
+
+    # 无头模式
+    headless: true
+
+    # Detached DOM 节点阈值
+    detached_nodes_threshold: 100
+
+  # 长时间运行测试
+  long_running:
+    # 测试持续时间（秒）
+    duration: 3600  # 1 小时
+
+    # 快照间隔（秒）
+    snapshot_interval: 60
+
+# 验收标准
+acceptance_criteria:
+  # 响应时间（秒）
+  response_time:
+    p50: 2.0
+    p95: 5.0
+    p99: 10.0
+
+  # 错误率（%）
+  error_rate: 1.0
+
+  # 内存增长（MB）
+  memory_growth: 500.0
+
+  # SSE 连接稳定性（%）
+  sse_stability: 99.0
+
+  # 吞吐量（RPS）
+  throughput: 100
+
+# 报告配置
+reporting:
+  # 输出目录
+  output_dir: "reports"
+
+  # 日志级别
+  log_level: "INFO"
+
+  # 生成 HTML 报告
+  generate_html: true
+
+  # 生成 CSV 数据
+  generate_csv: true
+
+  # 生成 JSON 报告
+  generate_json: true
+
+# 测试场景权重
+scenario_weights:
+  concurrent_10_models: 3
+  dynamic_expansion: 2
+  debate_3_rounds: 2
+  full_workflow: 1

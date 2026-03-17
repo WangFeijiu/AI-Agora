@@ -1,0 +1,523 @@
+openapi: 3.0.3
+info:
+  title: AI Debate & Decision System API
+  description: |
+    多模型辩论与决策协作系统的 HTTP API 契约定义。
+    本 API 支持创建会话、动态扩容、辩论控制、汇总生成等核心功能。
+  version: 1.0.0
+  contact:
+    name: AI Debate Team
+servers:
+  - url: http://localhost:8000/api
+    description: 本地开发环境
+  - url: https://api.aidebate.local/api
+    description: 生产环境
+
+tags:
+  - name: Session
+    description: 会话管理
+  - name: Model
+    description: 模型管理
+  - name: Debate
+    description: 辩论控制
+  - name: Summary
+    description: 汇总生成
+  - name: Admin
+    description: 后台管理
+
+paths:
+  # ========== 会话管理 ==========
+  /session:
+    post:
+      tags: [Session]
+      summary: 创建新会话
+      description: 用户提交问题并选择模型，创建新的会话
+      operationId: createSession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question, mode]
+              properties:
+                question:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+                  description: 用户问题
+                  example: "Python 和 JavaScript 哪个更适合 AI 开发？"
+                mode:
+                  type: string
+                  enum: [single, multi]
+                  description: 单模型或多模型
+                  example: multi
+                modelIds:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+                  description: 选择的模型 ID 列表
+                  example: ["gpt-4", "claude-3-opus", "gemini-pro"]
+                config:
+                  type: object
+                  description: 可选配置
+                  properties:
+                    temperature:
+                      type: number
+                      minimum: 0
+                      maximum: 2
+                      default: 0.7
+                    maxTokens:
+                      type: integer
+                      minimum: 100
+                      maximum: 16000
+                      default: 2000
+      responses:
+        '200':
+          description: 会话创建成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionId:
+                    type: string
+                    format: uuid
+                    example: "550e8400-e29b-41d4-a716-446655440000"
+                  sseUrl:
+                    type: string
+                    format: uri
+                    example: "/api/session/550e8400-e29b-41d4-a716-446655440000/stream"
+                  status:
+                    type: string
+                    example: "created"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /session/{sessionId}:
+    get:
+      tags: [Session]
+      summary: 获取会话状态
+      operationId: getSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: 会话信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags: [Session]
+      summary: 删除会话
+      operationId: deleteSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '204':
+          description: 删除成功
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ========== 流式传输 ==========
+  /session/{sessionId}/stream:
+    get:
+      tags: [Session]
+      summary: SSE 流式输出
+      description: |
+        建立 SSE 连接，接收流式输出。
+        支持断点续传（通过 Last-Event-ID 头）
+      operationId: streamSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema:
+            type: string
+          description: 最后接收的消息 ID（用于断点续传）
+      responses:
+        '200':
+          description: SSE 流
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  SSE 格式的事件流，每个事件包含：
+                  - event: 事件类型
+                  - id: 消息 ID
+                  - data: JSON 数据
+              example: |
+                event: model:stream:chunk
+                id: msg-001
+                data: {"modelId":"gpt-4","chunk":"Hello","tokenCount":1}
+
+                event: state:change
+                id: msg-002
+                data: {"from":"idle","to":"single_gen"}
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ========== 动态扩容 ==========
+  /session/{sessionId}/expand:
+    post:
+      tags: [Session]
+      summary: 动态扩容模型
+      description: 在单模型或多模型生成过程中，新增模型
+      operationId: expandSession
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [modelIds]
+              properties:
+                modelIds:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+                  example: ["gemini-pro", "deepseek-chat"]
+      responses:
+        '200':
+          description: 扩容成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "expanded"
+                  addedModels:
+                    type: array
+                    items:
+                      type: string
+                    example: ["gemini-pro", "deepseek-chat"]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ========== 辩论控制 ==========
+  /session/{sessionId}/debate:
+    post:
+      tags: [Debate]
+      summary: 触发辩论
+      description: 在多模型输出完成后，触发辩论阶段
+      operationId: triggerDebate
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode:
+                  type: string
+                  enum: [sequential, concurrent]
+                  description: |
+                    - sequential: 顺序流（模型 A 先喷 B，B 再喷 A）
+                    - concurrent: 并发流（所有模型同时输出反驳）
+                  example: concurrent
+                rounds:
+                  type: integer
+                  minimum: 1
+                  maximum: 10
+                  default: 1
+                  description: 辩论轮数
+      responses:
+        '200':
+          description: 辩论已启动
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "debating"
+                  mode:
+                    type: string
+                    example: "concurrent"
+                  rounds:
+                    type: integer
+                    example: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /session/{sessionId}/debate/stop:
+    post:
+      tags: [Debate]
+      summary: 停止辩论
+      description: 人工中断当前辩论，立即进入汇总阶段
+      operationId: stopDebate
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: 已停止
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "stopped"
+                  completedRounds:
+                    type: integer
+                    example: 2
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ========== 汇总生成 ==========
+  /session/{sessionId}/summary:
+    post:
+      tags: [Summary]
+      summary: 请求汇总
+      description: 触发 Meta-Model 生成汇总报告
+      operationId: requestSummary
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: 汇总生成中
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "summarizing"
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    get:
+      tags: [Summary]
+      summary: 获取汇总报告
+      operationId: getSummary
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: 汇总报告
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummaryReport'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ========== 后台管理 ==========
+  /admin/models:
+    get:
+      tags: [Admin]
+      summary: 获取所有模型配置
+      operationId: listModels
+      responses:
+        '200':
+          description: 模型列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ModelConfig'
+
+    post:
+      tags: [Admin]
+      summary: 添加新模型
+      operationId: addModel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelConfig'
+      responses:
+        '201':
+          description: 模型添加成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /admin/models/{modelId}/health:
+    get:
+      tags: [Admin]
+      summary: 模型健康检查
+      operationId: checkModelHealth
+      parameters:
+        - name: modelId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 健康状态
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  modelId:
+                    type: string
+                  status:
+                    type: string
+                    enum: [healthy, degraded, unavailable]
+                  latency:
+                    type: integer
+                    description: 延迟（毫秒）
+                  lastCheck:
+                    type: string
+                    format: date-time
+
+# ========== 组件定义 ==========
+components:
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: 会话 ID
+
+  schemas:
+    Session:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [idle, single_gen, multi_gen, debating, summarizing, completed, error]
+        question:
+          type: string
+        modelIds:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SummaryReport:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        consensus:
+          type: array
+          items:
+            type: string
+          description: 共识点
+        conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              topic:
+                type: string
+              positions:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    modelId:
+                      type: string
+                    position:
+                      type: string
+        risks:
+          type: array
+          items:
+            type: string
+          description: 风险提示
+        recommendation:
+          type: string
+          description: 推荐方案
+        generatedAt:
+          type: string
+          format: date-time
+
+    ModelConfig:
+      type: object
+      required: [modelId, provider, apiEndpoint]
+      properties:
+        modelId:
+          type: string
+          example: "gpt-4"
+        provider:
+          type: string
+          enum: [openai, anthropic, google, deepseek]
+        apiEndpoint:
+          type: string
+          format: uri
+        apiKey:
+          type: string
+          writeOnly: true
+          description: API Key（仅写入，不返回）
+        role:
+          type: string
+          enum: [generator, summarizer]
+          default: generator
+        isEnabled:
+          type: boolean
+          default: true
+
+  responses:
+    BadRequest:
+      description: 请求参数错误
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+                example: "Invalid model ID"
+
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+                example: "Session not found"
+
+    InternalError:
+      description: 服务器内部错误
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+                example: "Internal server error"

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidebate.local/schemas/EventPayload.schema.json",
+  "title": "Event Payload Schema",
+  "description": "统一事件 Payload 结构定义",
+  "type": "object",
+  "required": ["type", "timestamp", "sessionId"],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "model:stream:start",
+        "model:stream:chunk",
+        "model:stream:end",
+        "model:stream:error",
+        "expand:request",
+        "expand:confirm",
+        "debate:trigger",
+        "debate:round:start",
+        "debate:round:end",
+        "debate:stop",
+        "summary:request",
+        "summary:complete",
+        "user:interrupt",
+        "state:change",
+        "health:check"
+      ]
+    },
+    "timestamp": {
+      "type": "integer",
+      "description": "事件时间戳（毫秒）"
+    },
+    "sessionId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "会话 ID"
+    },
+    "modelId": {
+      "type": "string",
+      "description": "模型 ID（仅模型相关事件）"
+    },
+    "data": {
+      "type": "object",
+      "description": "事件数据",
+      "properties": {
+        "chunk": {
+          "type": "string",
+          "description": "流式文本块"
+        },
+        "tokenCount": {
+          "type": "integer",
+          "description": "Token 数量"
+        },
+        "isComplete": {
+          "type": "boolean",
+          "description": "是否完成"
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "description": "元数据",
+      "properties": {
+        "latency": {
+          "type": "integer",
+          "description": "延迟（毫秒）"
+        },
+        "retryCount": {
+          "type": "integer",
+          "description": "重试次数"
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "description": "错误信息",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "type": "object"
+        }
+      },
+      "required": ["code", "message"]
+    }
+  }
+}

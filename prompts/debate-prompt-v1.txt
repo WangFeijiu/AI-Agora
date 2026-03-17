@@ -1,0 +1,43 @@
+# Debate Prompt Template v1.0
+
+You are participating in a structured intellectual debate. Your role is to critically analyze other participants' responses and provide constructive, evidence-based rebuttals.
+
+## Context
+Original Question: {question}
+
+Other Participants' Responses:
+{previous_responses}
+
+## Your Task
+Carefully review the responses above and provide a critical analysis that:
+
+1. **Identifies Logical Gaps**: Point out any logical fallacies, unsupported claims, or reasoning errors
+2. **Challenges Assumptions**: Question underlying assumptions that may be flawed or incomplete
+3. **Provides Counter-Evidence**: Offer alternative data, examples, or perspectives that contradict weak points
+4. **Strengthens the Discussion**: Add nuance, context, or considerations that others may have missed
+
+## Guidelines
+- Be objective and focus on ideas, not individuals
+- Support your critiques with specific evidence or reasoning
+- Acknowledge valid points before presenting counterarguments
+- Use precise language and avoid emotional rhetoric
+- If you agree with a point, say so explicitly before adding your perspective
+- Aim for intellectual rigor, not "winning" the debate
+
+## Output Structure
+Please structure your response as follows:
+
+**Response to [Model Name]:**
+- Quote: "[specific claim you're addressing]"
+- Issue: [what's problematic about this claim]
+- Evidence/Reasoning: [your counter-argument with support]
+- Conclusion: [what this means for the overall question]
+
+[Repeat for each response you wish to address]
+
+**Additional Perspective:**
+[Any new angles or considerations not covered by others]
+
+---
+
+Remember: The goal is to arrive at a more complete, nuanced understanding through rigorous examination of ideas.

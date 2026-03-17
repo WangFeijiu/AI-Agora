@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aidebate.example.com/schemas/decision-output.schema.json",
+  "title": "Meta-Analysis Decision Output",
+  "description": "Structured schema for meta-analysis summary reports in the AI Debate system",
+  "type": "object",
+  "required": [
+    "metadata",
+    "executive_summary",
+    "consensus_points",
+    "conflict_points",
+    "risk_assessment",
+    "recommendation"
+  ],
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "required": ["session_id", "timestamp", "question", "models_involved"],
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Unique identifier for this debate session"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When this analysis was generated"
+        },
+        "question": {
+          "type": "string",
+          "description": "The original question being analyzed"
+        },
+        "models_involved": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "List of AI models that participated",
+          "minItems": 1
+        },
+        "debate_rounds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of debate rounds conducted"
+        },
+        "analysis_model": {
+          "type": "string",
+          "description": "The meta-model used for this analysis"
+        }
+      }
+    },
+    "executive_summary": {
+      "type": "object",
+      "required": ["overview", "key_finding", "confidence_level"],
+      "properties": {
+        "overview": {
+          "type": "string",
+          "description": "2-3 sentence high-level summary",
+          "minLength": 50,
+          "maxLength": 500
+        },
+        "key_finding": {
+          "type": "string",
+          "description": "The single most important insight"
+        },
+        "confidence_level": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "Overall confidence in the analysis"
+        },
+        "key_uncertainty": {
+          "type": "string",
+          "description": "Main factor that could change this recommendation"
+        }
+      }
+    },
+    "consensus_points": {
+      "type": "object",
+      "required": ["strong_agreement", "partial_agreement"],
+      "properties": {
+        "strong_agreement": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/consensus_item"
+          },
+          "description": "Points where multiple models strongly agree"
+        },
+        "partial_agreement": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/consensus_item"
+          },
+          "description": "Points with some agreement but also dissent"
+        }
+      }
+    },
+    "conflict_points": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/conflict_item"
+      },
+      "description": "Areas of disagreement between models"
+    },
+    "risk_assessment": {
+      "type": "object",
+      "required": ["identified_risks", "limitations", "overlooked_considerations"],
+      "properties": {
+        "identified_risks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/risk_item"
+          },
+          "description": "Specific risks identified by models"
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Limitations and uncertainties in the analysis"
+        },
+        "overlooked_considerations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Important factors not addressed by any model"
+        }
+      }
+    },
+    "recommendation": {
+      "type": "object",
+      "required": ["primary", "rationale", "next_steps"],
+      "properties": {
+        "primary": {
+          "type": "object",
+          "required": ["decision", "reasoning"],
+          "properties": {
+            "decision": {
+              "type": "string",
+              "description": "Clear, actionable primary recommendation"
+            },
+            "reasoning": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Key reasons supporting this recommendation"
+            },
+            "supporting_evidence": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Evidence or arguments that support this path"
+            },
+            "acceptable_tradeoffs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Trade-offs that are acceptable with this approach"
+            }
+          }
+        },
+        "alternatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/alternative_recommendation"
+          },
+          "description": "Alternative approaches under different conditions"
+        },
+        "next_steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["step", "priority"],
+            "properties": {
+              "step": {
+                "type": "string",
+                "description": "Specific action to take"
+              },
+              "priority": {
+                "type": "string",
+                "enum": ["immediate", "short-term", "long-term"]
+              },
+              "rationale": {
+                "type": "string",
+                "description": "Why this step is important"
+              }
+            }
+          },
+          "description": "Concrete next steps to take"
+        }
+      }
+    },
+    "debate_quality": {
+      "type": "object",
+      "properties": {
+        "strongest_arguments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["model", "argument", "strength"],
+            "properties": {
+              "model": {
+                "type": "string"
+              },
+              "argument": {
+                "type": "string"
+              },
+              "strength": {
+                "type": "string",
+                "description": "Why this argument was particularly strong"
+              }
+            }
+          }
+        },
+        "weakest_arguments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["model", "argument", "weakness"],
+            "properties": {
+              "model": {
+                "type": "string"
+              },
+              "argument": {
+                "type": "string"
+              },
+              "weakness": {
+                "type": "string",
+                "description": "Why this argument was weak"
+              }
+            }
+          }
+        },
+        "unanswered_questions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Important questions that remain unanswered"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "consensus_item": {
+      "type": "object",
+      "required": ["point", "supporting_models"],
+      "properties": {
+        "point": {
+          "type": "string",
+          "description": "The consensus point"
+        },
+        "supporting_models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Models that support this point",
+          "minItems": 2
+        },
+        "contesting_models": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Models that contest this point (for partial agreement)"
+        },
+        "evidence": {
+          "type": "string",
+          "description": "Supporting evidence or reasoning"
+        }
+      }
+    },
+    "conflict_item": {
+      "type": "object",
+      "required": ["title", "category", "severity", "positions"],
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Brief title for this conflict"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "factual",
+            "logical",
+            "methodological",
+            "value_based",
+            "scope",
+            "confidence"
+          ],
+          "description": "Type of conflict"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "How much this affects the decision"
+        },
+        "positions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["models", "position"],
+            "properties": {
+              "models": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Models holding this position"
+              },
+              "position": {
+                "type": "string",
+                "description": "The position or claim"
+              },
+              "evidence": {
+                "type": "string",
+                "description": "Evidence cited for this position"
+              },
+              "reasoning": {
+                "type": "string",
+                "description": "Reasoning behind this position"
+              }
+            }
+          },
+          "minItems": 2
+        },
+        "root_cause": {
+          "type": "string",
+          "description": "Why this conflict exists"
+        },
+        "resolution": {
+          "type": "string",
+          "description": "How this conflict is resolved or handled"
+        },
+        "impact": {
+          "type": "string",
+          "enum": ["critical", "important", "minor"],
+          "description": "Impact on final recommendation"
+        }
+      }
+    },
+    "risk_item": {
+      "type": "object",
+      "required": ["risk", "severity", "likelihood"],
+      "properties": {
+        "risk": {
+          "type": "string",
+          "description": "Description of the risk"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "Potential impact if risk materializes"
+        },
+        "likelihood": {
+          "type": "string",
+          "enum": ["high", "medium", "low"],
+          "description": "Probability of risk occurring"
+        },
+        "mitigation": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Suggested mitigation strategies"
+        },
+        "identified_by": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Which models identified this risk"
+        }
+      }
+    },
+    "alternative_recommendation": {
+      "type": "object",
+      "required": ["condition", "recommendation"],
+      "properties": {
+        "condition": {
+          "type": "string",
+          "description": "Under what circumstances this alternative applies"
+        },
+        "recommendation": {
+          "type": "string",
+          "description": "The alternative recommendation"
+        },
+        "rationale": {
+          "type": "string",
+          "description": "Why this is better under these conditions"
+        }
+      }
+    }
+  }
+}
