@@ -12,6 +12,8 @@ from .base import (
 from .openai_adapter import OpenAIAdapter
 from .anthropic_adapter import AnthropicAdapter
 from .google_adapter import GoogleAdapter
+from .glm_adapter import GLMAdapter
+from .minimax_adapter import MiniMaxAdapter
 
 __all__ = [
     "IModelAdapter",
@@ -21,5 +23,7 @@ __all__ = [
     "ModelResponse",
     "OpenAIAdapter",
     "AnthropicAdapter",
-    "GoogleAdapter"
+    "GoogleAdapter",
+    "GLMAdapter",
+    "MiniMaxAdapter"
 ]

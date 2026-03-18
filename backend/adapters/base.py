@@ -14,6 +14,8 @@ class ModelProvider(str, Enum):
     ANTHROPIC = "anthropic"
     GOOGLE = "google"
     DEEPSEEK = "deepseek"
+    GLM = "glm"
+    MINIMAX = "minimax"
 
 
 @dataclass

@@ -144,11 +144,8 @@ class ConcurrentScheduler:
             task.start_time = time.time()
 
             try:
-                # 使用 asyncio.wait_for 实现超时控制
-                async for chunk in asyncio.wait_for(
-                    task.adapter.stream_generate(task.messages, task.context),
-                    timeout=self.timeout
-                ):
+                # 直接迭代流生成器
+                async for chunk in task.adapter.stream_generate(task.messages, task.context):
                     await output_queue.put({
                         "model_id": chunk.model_id,
                         "chunk": chunk.chunk,
