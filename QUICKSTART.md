@@ -23,7 +23,7 @@
 
 ```bash
 git clone <repository-url>
-cd AiDebate
+cd AI-Agora
 ```
 
 ### 步骤 2: 配置环境变量

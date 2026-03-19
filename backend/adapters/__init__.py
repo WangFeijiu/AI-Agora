@@ -14,6 +14,7 @@ from .anthropic_adapter import AnthropicAdapter
 from .google_adapter import GoogleAdapter
 from .glm_adapter import GLMAdapter
 from .minimax_adapter import MiniMaxAdapter
+from .kimi_adapter import KimiAdapter
 
 __all__ = [
     "IModelAdapter",
@@ -25,5 +26,6 @@ __all__ = [
     "AnthropicAdapter",
     "GoogleAdapter",
     "GLMAdapter",
-    "MiniMaxAdapter"
+    "MiniMaxAdapter",
+    "KimiAdapter"
 ]

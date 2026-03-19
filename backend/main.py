@@ -16,7 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend.adapters import (
-    OpenAIAdapter, AnthropicAdapter, GoogleAdapter, GLMAdapter, MiniMaxAdapter,
+    OpenAIAdapter, AnthropicAdapter, GoogleAdapter, GLMAdapter, MiniMaxAdapter, KimiAdapter,
     ModelConfig, ModelProvider
 )
 from backend.core import ConcurrentScheduler, DynamicScaler
@@ -71,13 +71,13 @@ async def lifespan(app: FastAPI):
         print("已注册 Anthropic Claude-3-Opus")
 
     if os.getenv("GOOGLE_API_KEY"):
-        scaler.register_adapter("gemini-pro", GoogleAdapter(ModelConfig(
-            model_id="gemini-pro",
+        scaler.register_adapter("gemini-3-flash-preview", GoogleAdapter(ModelConfig(
+            model_id="gemini-3-flash-preview",
             provider=ModelProvider.GOOGLE,
             api_key=os.getenv("GOOGLE_API_KEY"),
-            api_endpoint="https://generativelanguage.googleapis.com/v1"
+            api_endpoint="https://generativelanguage.googleapis.com/v1beta"
         )))
-        print("已注册 Google Gemini-Pro")
+        print("已注册 Google Gemini-3-Flash-Preview")
 
     if os.getenv("GLM_API_KEY"):
         scaler.register_adapter("glm-4", GLMAdapter(ModelConfig(
@@ -96,6 +96,15 @@ async def lifespan(app: FastAPI):
             api_endpoint="https://api.minimax.chat/v1"
         )))
         print("已注册 MiniMax-M2.5-highspeed")
+
+    if os.getenv("KIMI_API_KEY"):
+        scaler.register_adapter("kimi-k2-thinking", KimiAdapter(ModelConfig(
+            model_id="kimi-k2-thinking",
+            provider=ModelProvider.KIMI,
+            api_key=os.getenv("KIMI_API_KEY"),
+            api_endpoint="https://api.kimi.com/coding"
+        )))
+        print("已注册 Kimi K2 Thinking")
 
     print("系统启动完成\n")
 
@@ -332,10 +341,10 @@ async def list_models():
             "available": True
         })
 
-    if "gemini-pro" in scaler.adapters:
+    if "gemini-3-flash-preview" in scaler.adapters:
         models.append({
-            "id": "gemini-pro",
-            "name": "Gemini Pro",
+            "id": "gemini-3-flash-preview",
+            "name": "Gemini 3 Flash",
             "provider": "Google",
             "available": True
         })
@@ -353,6 +362,14 @@ async def list_models():
             "id": "MiniMax-M2.5-highspeed",
             "name": "MiniMax M2.5",
             "provider": "MiniMax",
+            "available": True
+        })
+
+    if "kimi-k2-thinking" in scaler.adapters:
+        models.append({
+            "id": "kimi-k2-thinking",
+            "name": "Kimi K2 Thinking",
+            "provider": "Kimi",
             "available": True
         })
 

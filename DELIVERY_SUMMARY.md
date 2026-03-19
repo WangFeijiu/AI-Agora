@@ -159,7 +159,7 @@ fc20264 - feat: 完成 AI 决策与辩论协作系统 v1.0
 
 ```bash
 git clone <repository-url>
-cd AiDebate
+cd AI-Agora
 ```
 
 ### 2. 配置环境

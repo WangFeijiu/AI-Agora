@@ -55,9 +55,10 @@ function App() {
   const availableModels = [
     { id: 'glm-4', name: 'GLM-4', provider: '智谱AI' },
     { id: 'MiniMax-M2.5-highspeed', name: 'MiniMax M2.5', provider: 'MiniMax' },
+    { id: 'kimi-k2-thinking', name: 'Kimi K2 Thinking', provider: 'Kimi' },
     { id: 'gpt-4', name: 'GPT-4', provider: 'OpenAI' },
     { id: 'claude-3-opus', name: 'Claude 3 Opus', provider: 'Anthropic' },
-    { id: 'gemini-pro', name: 'Gemini Pro', provider: 'Google' }
+    { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash', provider: 'Google' }
   ]
 
   const toggleModel = (modelId: string) => {

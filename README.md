@@ -38,7 +38,7 @@ AI 决策与辩论协作系统是一个创新的工具，它让多个大语言�
 ```bash
 # 1. 克隆仓库
 git clone <repository-url>
-cd AiDebate
+cd AI-Agora
 
 # 2. 配置环境变量
 cp .env.example .env

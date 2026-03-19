@@ -16,6 +16,7 @@ class ModelProvider(str, Enum):
     DEEPSEEK = "deepseek"
     GLM = "glm"
     MINIMAX = "minimax"
+    KIMI = "kimi"
 
 
 @dataclass
