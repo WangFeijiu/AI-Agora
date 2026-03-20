@@ -204,7 +204,32 @@ async def stream_session(session_id: str):
 
             # 获取活跃模型
             active_models = scaler.get_active_models(session_id)
-            messages = [{"role": "user", "content": question}]
+
+            # Markdown 格式化系统提示词
+            MARKDOWN_SYSTEM_PROMPT = """你是一个面向前端 UI 的内容生成器。
+
+【输出格式强制要求】
+- 所有输出必须是 **合法 Markdown**
+- 必须使用以下 Markdown 结构：
+  - 使用 `##` / `###` 作为标题
+  - 使用 `-` 或 `1.` 作为列表
+  - 表格必须使用 Markdown Table 语法
+  - 引用必须使用 `>` 语法
+- 禁止输出纯文本段落（必须归类到标题、列表或引用下）
+- 禁止使用 HTML 标签
+- 禁止在 Markdown 外输出任何解释性文本
+
+【流式输出要求】
+- 任何时刻中断，已输出内容都必须是合法 Markdown
+- 不允许输出破坏 Markdown 结构的残缺表格或标题
+
+【目标】
+- 输出内容将直接交给 react-markdown + remark-gfm 渲染"""
+
+            messages = [
+                {"role": "system", "content": MARKDOWN_SYSTEM_PROMPT},
+                {"role": "user", "content": question}
+            ]
 
             # 并发调用所有模型
             scheduler = ConcurrentScheduler()

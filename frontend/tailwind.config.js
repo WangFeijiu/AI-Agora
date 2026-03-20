@@ -14,8 +14,22 @@ export default {
       },
       animation: {
         'pulse': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-      }
+      },
+      // 自定义 Prose 在小屏幕的内边距
+      typography: (theme) => ({
+        sm: {
+          css: {
+            padding: '0.5rem',
+            '@screen md': {
+              padding: '1rem',
+            }
+          }
+        }
+      })
     },
   },
-  plugins: [],
+  plugins: [
+    require('@tailwindcss/typography'),
+    require('tailwind-scrollbar')({ nocompatible: true }),
+  ],
 }

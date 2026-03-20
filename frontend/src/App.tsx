@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 interface ModelResponse {
   modelId: string
@@ -317,14 +319,15 @@ function App() {
     }
   }
 
-  // 计算网格列数
+  // 计算网格列数（智能响应式）
   const getGridCols = () => {
     const count = selectedModels.length
     if (count === 1) return 'grid-cols-1'
-    if (count === 2) return 'grid-cols-2'
-    if (count <= 4) return 'grid-cols-2'
-    if (count <= 6) return 'grid-cols-3'
-    return 'grid-cols-4'
+    if (count === 2) return 'sm:grid-cols-1 md:grid-cols-2'
+    if (count === 3) return 'sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+    if (count === 4) return 'sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-4'
+    if (count <= 6) return 'sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+    return 'sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
   }
 
   return (
@@ -413,7 +416,7 @@ function App() {
 
         {/* Model Responses Grid */}
         {Object.keys(modelResponses).length > 0 && (
-          <div className={`grid ${getGridCols()} gap-6`}>
+          <div className={`grid ${getGridCols()} gap-6 lg:gap-8`} style={{ gridAutoRows: '1fr' }}>
             {selectedModels.map(modelId => {
               const model = availableModels.find(m => m.id === modelId)
               const response = modelResponses[modelId]
@@ -421,7 +424,7 @@ function App() {
               if (!model || !response) return null
 
               return (
-                <div key={modelId} className="bg-gray-800 rounded-lg border-2 border-gray-700 overflow-hidden flex flex-col" style={{ minHeight: '400px' }}>
+                <div key={modelId} className="bg-gray-800 rounded-lg border-2 border-gray-700 overflow-hidden flex flex-col h-full">
                   {/* Header */}
                   <div className="px-4 py-3 bg-gray-750 border-b border-gray-700">
                     <div className="flex items-center justify-between">
@@ -439,10 +442,32 @@ function App() {
                   </div>
 
                   {/* Content */}
-                  <div className="flex-1 p-4 overflow-y-auto">
+                  <div className="flex-1 p-4 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-600 scrollbar-track-gray-800">
                     {response.content ? (
-                      <div className="text-gray-300 whitespace-pre-wrap text-sm leading-relaxed">
-                        {response.content}
+                      <div className="prose prose-sm md:prose-base prose-invert max-w-none text-sm md:text-base">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            // 自定义代码块样式，防止溢出
+                            code: ({node, inline, className, children, ...props}: any) => {
+                              return inline ? (
+                                <code className={className} {...props}>{children}</code>
+                              ) : (
+                                <code className={`${className} block overflow-x-auto`} {...props}>
+                                  {children}
+                                </code>
+                              )
+                            },
+                            // 表格响应式包装
+                            table: ({node, children, ...props}: any) => (
+                              <div className="overflow-x-auto">
+                                <table {...props}>{children}</table>
+                              </div>
+                            )
+                          }}
+                        >
+                          {response.content}
+                        </ReactMarkdown>
                       </div>
                     ) : (
                       <div className="text-gray-500 text-sm italic">
