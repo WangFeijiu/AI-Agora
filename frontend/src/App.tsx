@@ -1,23 +1,21 @@
 import React, { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useDebateSSE } from './hooks'
+import type {
+  Rebuttal,
+  DebateRound,
+  DebateModelChunkPayload,
+  DebateModelEndPayload,
+  DebateRoundStartPayload,
+  DebateCompletePayload
+} from './types'
 
 interface ModelResponse {
   modelId: string
   content: string
   streaming: boolean
   completed: boolean
-}
-
-interface DebateRound {
-  roundNumber: number
-  rebuttals: {
-    id: string
-    modelId: string
-    targetModelId: string
-    content: string
-    quotedText: string
-  }[]
 }
 
 // Meta-Model Summary types
@@ -41,6 +39,8 @@ function App() {
   const [isDebating, setIsDebating] = useState(false)
   const [debateRounds, setDebateRounds] = useState<DebateRound[]>([])
   const [debateLoading, setDebateLoading] = useState(false)
+  const [debateRebuttalBuffer, setDebateRebuttalBuffer] = useState<Map<string, string>>(new Map())
+  const [currentDebateRound, setCurrentDebateRound] = useState<number>(0)
 
   // Summary state
   const [summaryData, setSummaryData] = useState<SummaryData | null>(null)
@@ -182,54 +182,19 @@ function App() {
     }
   }
 
-  // Start debate
+  // Start debate - 触发辩论（SSE 事件由 useDebateSSE 处理）
   const startDebate = async () => {
     if (!sessionId) return
 
     setDebateLoading(true)
     setIsDebating(true)
+    setDebateRounds([])
+    setDebateRebuttalBuffer(new Map())
+    setCurrentDebateRound(0)
 
-    try {
-      const res = await fetch(`/api/session/${sessionId}/debate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: debateMode })
-      })
-
-      const data = await res.json()
-
-      if (data.success) {
-        // Simulate debate rounds with rebuttals
-        const round1: DebateRound = {
-          roundNumber: 1,
-          rebuttals: selectedModels.flatMap((modelId, idx) => {
-            const targetIdx = (idx + 1) % selectedModels.length
-            const targetModel = selectedModels[targetIdx]
-            const modelResponse = modelResponses[modelId]?.content || ''
-            const targetResponse = modelResponses[targetModel]?.content || ''
-
-            // Extract a quote from the target's response
-            const quote = targetResponse.length > 50
-              ? targetResponse.substring(0, 100) + '...'
-              : targetResponse
-
-            return {
-              id: `r-${modelId}-${targetModel}-1`,
-              modelId,
-              targetModelId: targetModel,
-              content: `${modelId} 对 ${targetModel} 的反驳内容（模拟）: "${quote}"`,
-              quotedText: quote
-            }
-          })
-        }
-
-        setDebateRounds([round1])
-      }
-    } catch (error) {
-      console.error('启动辩论失败:', error)
-    } finally {
-      setDebateLoading(false)
-    }
+    // 注意：实际的辩论流由 useDebateSSE hook 通过 SSE 接收
+    // 这里只是标记状态，真正的数据流在 useDebateSSE 的回调中处理
+    // SSE 连接会自动建立（因为 isDebating 变为 true）
   }
 
   // Stop debate (人工中断)
@@ -329,6 +294,112 @@ function App() {
     if (count <= 6) return 'sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
     return 'sm:grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
   }
+
+  // 调试：暴露状态到全局
+  React.useEffect(() => {
+    (window as any).debugDebate = {
+      debateRounds,
+      debateRebuttalBuffer,
+      currentDebateRound,
+      isDebating
+    };
+  }, [debateRounds, debateRebuttalBuffer, currentDebateRound, isDebating]);
+
+  // 使用 useDebateSSE Hook 监听辩论事件
+  useDebateSSE({
+    sessionId: isDebating ? sessionId : null,
+    debateMode: debateMode,
+    onRoundStart: (payload: DebateRoundStartPayload) => {
+      console.log('[App] Debate round start:', payload)
+      console.log('[App] Current debateRounds:', debateRounds)
+      setCurrentDebateRound(payload.roundNumber)
+      setDebateLoading(false)
+    },
+    onModelStart: (payload) => {
+      console.log('[App] Model start:', payload)
+      // 初始化该 rebuttal 的缓冲区
+      setDebateRebuttalBuffer(prev => {
+        const newMap = new Map(prev)
+        newMap.set(payload.rebuttalId, '')
+        return newMap
+      })
+    },
+    onModelChunk: (payload: DebateModelChunkPayload) => {
+      console.log('[App] Model chunk received:', payload.chunk?.substring(0, 10))
+      // 累积流式内容到 buffer
+      setDebateRebuttalBuffer(prev => {
+        const newMap = new Map(prev)
+        const current = newMap.get(payload.rebuttalId) || ''
+        newMap.set(payload.rebuttalId, current + payload.chunk)
+        console.log(`[App] Buffer size for ${payload.rebuttalId}: ${(current + payload.chunk).length}`)
+        return newMap
+      })
+    },
+    onModelEnd: (payload: DebateModelEndPayload) => {
+      console.log('[App] Model end:', payload)
+
+      // 创建完整的 Rebuttal 对象
+      const newRebuttal: Rebuttal = {
+        id: payload.rebuttalId,
+        modelId: payload.modelId,
+        targetModelId: null,
+        content: payload.content,
+        quotedText: null,
+        timestamp: payload.timestamp,
+        isComplete: true
+      }
+
+      // 添加到对应的轮次
+      setDebateRounds(prev => {
+        const updated = [...prev]
+
+        // ✅ 修复：使用 payload 中的 roundNumber，避免闭包陷阱
+        const roundNum = payload.roundNumber
+        let roundIndex = updated.findIndex(r => r.roundNumber === roundNum)
+
+        if (roundIndex === -1) {
+          // 创建新轮次
+          console.log(`[App] Creating new round ${roundNum}`)
+          updated.push({
+            roundNumber: roundNum,
+            rebuttals: [newRebuttal],
+            timestamp: payload.timestamp
+          })
+        } else {
+          // 添加到现有轮次
+          console.log(`[App] Adding rebuttal to existing round ${roundNum}`)
+          updated[roundIndex] = {
+            ...updated[roundIndex],
+            rebuttals: [...updated[roundIndex].rebuttals, newRebuttal]
+          }
+        }
+
+        console.log(`[App] Updated debateRounds:`, updated)
+        return updated
+      })
+
+      // 从缓冲区移除
+      setDebateRebuttalBuffer(prev => {
+        const newMap = new Map(prev)
+        newMap.delete(payload.rebuttalId)
+        return newMap
+      })
+    },
+    onRoundEnd: (payload) => {
+      console.log('[App] Round end:', payload)
+    },
+    onComplete: (payload: DebateCompletePayload) => {
+      console.log('[App] Debate complete:', payload)
+      setIsDebating(false)
+      setDebateLoading(false)
+    },
+    onError: (payload) => {
+      console.error('[App] Debate error:', payload)
+      setIsDebating(false)
+      setDebateLoading(false)
+      alert(`辩论出错: ${payload.error}`)
+    }
+  })
 
   return (
     <div className="min-h-screen bg-gray-900 text-white">
@@ -577,6 +648,11 @@ function App() {
                         const model = availableModels.find(m => m.id === rebuttal.modelId)
                         const targetModel = availableModels.find(m => m.id === rebuttal.targetModelId)
 
+                        // 检查是否有流式内容
+                        const streamingContent = debateRebuttalBuffer.get(rebuttal.id)
+                        const displayContent = streamingContent || rebuttal.content
+                        const isStreaming = !!streamingContent
+
                         return (
                           <div
                             key={rebuttal.id}
@@ -584,21 +660,31 @@ function App() {
                           >
                             <div className="flex items-center justify-between mb-2">
                               <span className="font-medium text-red-400">
-                                {model?.name} 反驳 {targetModel?.name}
+                                {model?.name} {targetModel ? `反驳 ${targetModel.name}` : '的观点'}
                               </span>
+                              {isStreaming && (
+                                <span className="flex items-center gap-2 text-xs text-blue-400">
+                                  <span className="w-2 h-2 bg-blue-400 rounded-full animate-pulse"></span>
+                                  生成中...
+                                </span>
+                              )}
                             </div>
 
-                            {/* Quoted Text */}
-                            <div className="bg-gray-900/50 rounded p-3 mb-3">
-                              <p className="text-xs text-gray-500 mb-1">引用 {targetModel?.name} 的回答：</p>
-                              <p className="text-sm text-gray-400 italic">
-                                "{rebuttal.quotedText}"
-                              </p>
-                            </div>
+                            {/* Quoted Text - 如果有的话 */}
+                            {rebuttal.quotedText && targetModel && (
+                              <div className="bg-gray-900/50 rounded p-3 mb-3">
+                                <p className="text-xs text-gray-500 mb-1">引用 {targetModel.name} 的回答：</p>
+                                <p className="text-sm text-gray-400 italic">
+                                  "{rebuttal.quotedText}"
+                                </p>
+                              </div>
+                            )}
 
-                            {/* Rebuttal Content */}
-                            <div className="text-gray-300">
-                              {rebuttal.content}
+                            {/* Rebuttal Content - 支持流式和 Markdown */}
+                            <div className="text-gray-300 prose prose-sm prose-invert max-w-none">
+                              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                {displayContent}
+                              </ReactMarkdown>
                             </div>
                           </div>
                         )

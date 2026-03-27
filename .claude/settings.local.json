@@ -44,7 +44,11 @@
       "Bash(cmd /c \"taskkill /F /PID 48768\")",
       "Bash(TASKKILL //F //PID 48768)",
       "Bash(npm install)",
-      "Bash(set PYTHONPATH=D:AI projectAiDebate)"
+      "Bash(set PYTHONPATH=D:AI projectAiDebate)",
+      "Bash(npm install:*)",
+      "Bash(Get-Content C:UsersmsioAppDataLocalTempclaudeD--AI-project-AiDebatetasksb200574.output -Tail 20)",
+      "Bash(cd:*)",
+      "Bash(tasklist:*)"
     ]
   }
 }

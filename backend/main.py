@@ -21,21 +21,27 @@ from backend.adapters import (
 )
 from backend.core import ConcurrentScheduler, DynamicScaler
 from backend.debate import DebateController, DebateMode
+from backend.debate.context_builder import DebateContextBuilder
+from backend.debate.controller import DebateConfig
 from backend.summary import SummaryAggregator, StructuredParser
 from backend.streaming import SSEStream, StreamMux
 from backend.admin import SecretManager, HealthChecker
 from backend.utils import sanitize_for_sse
+from backend.types.debate import Rebuttal, DebateRound as DebateRoundType
+import json
 
 # 全局状态
 sessions: Dict[str, dict] = {}
 scaler: Optional[DynamicScaler] = None
 secret_manager: Optional[SecretManager] = None
+context_builder: Optional[DebateContextBuilder] = None
+scheduler: Optional[ConcurrentScheduler] = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
-    global scaler, secret_manager
+    global scaler, secret_manager, context_builder, scheduler
 
     # 启动时初始化
     print("启动 AI 决策与辩论协作系统...")
@@ -50,6 +56,10 @@ async def lifespan(app: FastAPI):
 
     # 初始化动态扩容器
     scaler = DynamicScaler()
+
+    # 初始化辩论相关组件
+    context_builder = DebateContextBuilder()
+    scheduler = ConcurrentScheduler()
 
     # 注册可用的模型适配器
     if os.getenv("OPENAI_API_KEY"):
@@ -134,6 +144,7 @@ app.add_middleware(
 
 
 # ========== Pydantic 模型 ==========
+# Force reload v2
 
 class CreateSessionRequest(BaseModel):
     question: str
@@ -238,6 +249,11 @@ async def stream_session(session_id: str):
             async for event in scheduler.schedule_stream(adapters, messages):
                 model_id = event.get("model_id")
                 chunk = event.get("chunk")
+                is_complete = event.get("is_complete", False)
+
+                # 调试：打印每个事件
+                if is_complete:
+                    print(f"[DEBUG] Received is_complete event for {model_id}", flush=True)
 
                 if chunk:
                     # 发送流式数据块
@@ -250,8 +266,20 @@ async def stream_session(session_id: str):
                     yield f"event: model:stream:chunk\ndata: {data}\n\n"
 
                 if event.get("is_complete"):
-                    # 保存模型输出
-                    output = event.get("full_output", "")
+                    # 保存模型输出（full_output在metadata中）
+                    print(f"\n{'='*60}", flush=True)
+                    print(f"[STREAM] Complete event for {model_id}", flush=True)
+                    print(f"[STREAM] Event keys: {list(event.keys())}", flush=True)
+                    metadata = event.get("metadata", {})
+                    print(f"[STREAM] Metadata keys: {list(metadata.keys())}", flush=True)
+                    output = metadata.get("full_output", "")
+                    print(f"[STREAM] Saving output for {model_id}, length: {len(output)} chars", flush=True)
+                    if not output:
+                        print(f"[STREAM] [WARNING] Empty output for {model_id}!", flush=True)
+                        print(f"[STREAM] Full event: {event}", flush=True)
+                    else:
+                        print(f"[STREAM] [OK] Output preview: {output[:100]}...", flush=True)
+                    print(f"{'='*60}\n", flush=True)
                     scaler.update_model_output(session_id, model_id, output)
 
             # 发送完成事件
@@ -291,27 +319,393 @@ async def expand_session(session_id: str, request: ExpandRequest):
     }
 
 
-@app.post("/api/session/{session_id}/debate")
-async def start_debate(session_id: str, request: DebateRequest):
-    """触发辩论"""
+@app.get("/api/session/{session_id}/debate")
+async def start_debate(session_id: str, mode: str = "sequential"):
+    """触发辩论 - 返回 SSE 流"""
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
 
     session_data = sessions[session_id]
     session = session_data["session"]
 
-    # 创建辩论控制器
-    # 标记会话进入辩论模式
-    if session_id in sessions:
-        sessions[session_id]["mode"] = "debate"
-        sessions[session_id]["debateMode"] = request.mode
+    # 验证至少有 2 个模型
+    active_models = session.active_models
 
-    return {
-        "success": True,
-        "sessionId": session_id,
-        "debateMode": request.mode,
-        "message": "辩论已开始"
-    }
+    if len(active_models) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail=f"至少需要 2 个模型才能进入辩论，当前只有 {len(active_models)} 个"
+        )
+
+    # 验证首轮输出是否存在
+
+    if not session.model_outputs:
+        raise HTTPException(
+            status_code=400,
+            detail="需要先生成首轮回答才能进入辩论"
+        )
+
+    # 将首轮输出添加到 context_builder
+    import time
+    print(f"\n{'#'*60}")
+    print(f"[DEBATE] Adding first round outputs to context_builder")
+    print(f"[DEBATE] Session ID: {session_id}")
+    print(f"[DEBATE] session.model_outputs keys: {list(session.model_outputs.keys())}")
+    for model_id, content in session.model_outputs.items():
+        print(f"[DEBATE] Model: {model_id}")
+        print(f"[DEBATE]   Content length: {len(content)} chars")
+        print(f"[DEBATE]   Content preview: {content[:100]}...")
+        context_builder.add_model_output(
+            session_id=session_id,
+            model_id=model_id,
+            content=content,
+            token_count=len(content.split()),  # 简单估算
+            timestamp=time.time()
+        )
+    print(f"{'#'*60}\n")
+
+    # 获取模型适配器
+    adapters = []
+    for model_id in active_models:
+        if model_id in scaler.adapters:
+            adapters.append(scaler.adapters[model_id])
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=f"模型 {model_id} 不可用"
+            )
+
+    # 创建辩论控制器
+    debate_controller = DebateController(
+        scheduler=scheduler,
+        context_builder=context_builder,
+        interrupt_handler=None  # 暂不使用中断处理
+    )
+
+    # 创建辩论配置
+    debate_mode = DebateMode.SEQUENTIAL if mode == "sequential" else DebateMode.CONCURRENT
+    config = DebateConfig(
+        mode=debate_mode,
+        max_rounds=1,  # 默认 1 轮
+        enable_interrupt=False  # 暂不启用
+    )
+
+    # 标记会话进入辩论模式
+    sessions[session_id]["mode"] = "debate"
+    sessions[session_id]["debateMode"] = mode
+    sessions[session_id]["debateRounds"] = []
+
+    import logging
+    logger = logging.getLogger(__name__)
+    logger.info(f"[DEBATE-MAIN] About to create generator for session {session_id}")
+
+    async def debate_event_generator():
+        """生成辩论 SSE 事件"""
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.info(f"[DEBATE] Generator started for session {session_id}")
+
+        try:
+            # 启动辩论
+            logger.info(f"[DEBATE] Calling start_debate with {len(adapters)} adapters")
+            event_count = 0
+            async for event in debate_controller.start_debate(
+                session_id=session_id,
+                original_question=session_data["question"],
+                adapters=adapters,
+                config=config
+            ):
+                event_count += 1
+                event_type = event.get("event")
+                logger.info(f"[DEBATE] Event #{event_count}: {event_type}")
+
+
+                # 转换事件格式以匹配前端期望
+                if event_type == "debate:round:start":
+                    sse_event = {
+                        "event": "debate:round:start",
+                        "data": {
+                            "roundNumber": event.get("round"),
+                            "timestamp": event.get("timestamp")
+                        }
+                    }
+                    yield f"event: {sse_event['event']}\n"
+                    yield f"data: {json.dumps(sse_event['data'])}\n\n"
+
+                elif event_type == "model:stream:chunk":
+                    # 为辩论阶段创建 Rebuttal ID
+                    model_id = event.get("model_id")
+                    round_num = event.get("round")
+                    rebuttal_id = f"{session_id}-r{round_num}-{model_id}"
+
+                    # 检查是否是新的反驳开始
+                    if rebuttal_id not in session_data.get("active_rebuttals", set()):
+                        if "active_rebuttals" not in session_data:
+                            session_data["active_rebuttals"] = set()
+                        session_data["active_rebuttals"].add(rebuttal_id)
+
+                        # 发送 model:start 事件
+                        start_event = {
+                            "event": "debate:model:start",
+                            "data": {
+                                "rebuttalId": rebuttal_id,
+                                "modelId": model_id,
+                                "targetModelId": None,
+                                "timestamp": event.get("timestamp", time.time())
+                            }
+                        }
+                        yield f"event: {start_event['event']}\n"
+                        yield f"data: {json.dumps(start_event['data'])}\n\n"
+
+                    # 发送流式块事件
+                    chunk_data = event.get("data", {})
+                    chunk_event = {
+                        "event": "debate:model:chunk",
+                        "data": {
+                            "rebuttalId": rebuttal_id,
+                            "modelId": model_id,
+                            "chunk": chunk_data.get("chunk", ""),
+                            "timestamp": time.time()
+                        }
+                    }
+                    yield f"event: {chunk_event['event']}\n"
+                    yield f"data: {json.dumps(chunk_event['data'])}\n\n"
+
+                    # 如果完成，发送 end 事件
+                    if chunk_data.get("is_complete"):
+                        # 收集完整内容（需要从 controller 的会话中获取）
+                        debate_session = debate_controller.get_session(session_id)
+                        if debate_session:
+                            # 找到对应的轮次记录
+                            for round_record in debate_session.rounds:
+                                if round_record.model_id == model_id and round_record.round_number == round_num:
+                                    end_event = {
+                                        "event": "debate:model:end",
+                                        "data": {
+                                            "rebuttalId": rebuttal_id,
+                                            "modelId": model_id,
+                                            "content": round_record.content,
+                                            "timestamp": time.time()
+                                        }
+                                    }
+                                    yield f"event: {end_event['event']}\n"
+                                    yield f"data: {json.dumps(end_event['data'])}\n\n"
+
+                                    # 保存到会话
+                                    rebuttal = Rebuttal(
+                                        id=rebuttal_id,
+                                        model_id=model_id,
+                                        target_model_id=None,
+                                        content=round_record.content,
+                                        quoted_text=None,
+                                        is_complete=True
+                                    )
+
+                                    # 添加到 debateRounds
+                                    if "debateRounds" not in session_data:
+                                        session_data["debateRounds"] = []
+
+                                    # 查找或创建对应的轮次
+                                    round_found = False
+                                    for dr in session_data["debateRounds"]:
+                                        if dr["roundNumber"] == round_num:
+                                            dr["rebuttals"].append(rebuttal.to_dict())
+                                            round_found = True
+                                            break
+
+                                    if not round_found:
+                                        new_round = DebateRoundType(
+                                            round_number=round_num,
+                                            rebuttals=[rebuttal]
+                                        )
+                                        session_data["debateRounds"].append(new_round.to_dict())
+
+                                    break
+
+                        session_data["active_rebuttals"].discard(rebuttal_id)
+
+                elif event_type == "debate:model:end":
+                    # 处理从 controller 直接生成的 model:end 事件
+                    model_id = event.get("model_id")
+                    round_num = event.get("round")
+                    rebuttal_id = f"{session_id}-r{round_num}-{model_id}"
+
+                    end_event = {
+                        "event": "debate:model:end",
+                        "data": {
+                            "rebuttalId": rebuttal_id,
+                            "modelId": model_id,
+                            "roundNumber": round_num,
+                            "content": event.get("content", ""),
+                            "timestamp": event.get("timestamp", time.time())
+                        }
+                    }
+                    yield f"event: {end_event['event']}\n"
+                    yield f"data: {json.dumps(end_event['data'])}\n\n"
+
+                    logger.info(f"[DEBATE] Sent model:end event for {model_id}, content length: {len(event.get('content', ''))}")
+
+                    # 保存到会话
+                    rebuttal = Rebuttal(
+                        id=rebuttal_id,
+                        model_id=model_id,
+                        target_model_id=None,
+                        content=event.get("content", ""),
+                        quoted_text=None,
+                        is_complete=True
+                    )
+
+                    # 添加到 debateRounds
+                    if "debateRounds" not in session_data:
+                        session_data["debateRounds"] = []
+
+                    # 查找或创建对应的轮次
+                    round_found = False
+                    for dr in session_data["debateRounds"]:
+                        if dr["roundNumber"] == round_num:
+                            dr["rebuttals"].append(rebuttal.to_dict())
+                            round_found = True
+                            break
+
+                    if not round_found:
+                        new_round = DebateRoundType(
+                            round_number=round_num,
+                            rebuttals=[rebuttal]
+                        )
+                        session_data["debateRounds"].append(new_round.to_dict())
+
+                    # 从活跃列表中移除
+                    session_data.get("active_rebuttals", set()).discard(rebuttal_id)
+
+                elif event_type == "debate:round:end":
+                    # 在轮次结束前，为所有还在活跃状态的 rebuttal 发送 model:end 事件
+                    round_num = event.get("round")
+                    debate_session = debate_controller.get_session(session_id)
+
+                    logger.info(f"[DEBATE] Round end detected, round_num={round_num}")
+                    logger.info(f"[DEBATE] debate_session={debate_session is not None}")
+                    logger.info(f"[DEBATE] session_data has active_rebuttals={'active_rebuttals' in session_data}")
+                    if debate_session:
+                        logger.info(f"[DEBATE] debate_session.rounds count={len(debate_session.rounds)}")
+                        for r in debate_session.rounds:
+                            logger.info(f"[DEBATE]   Round: {r.round_number}, Model: {r.model_id}, Content length: {len(r.content)}")
+                    if "active_rebuttals" in session_data:
+                        logger.info(f"[DEBATE] active_rebuttals={session_data['active_rebuttals']}")
+
+                    if debate_session and "active_rebuttals" in session_data:
+                        for rebuttal_id in list(session_data["active_rebuttals"]):
+                            # 从 rebuttal_id 中提取 model_id
+                            parts = rebuttal_id.split("-r")
+                            if len(parts) >= 2:
+                                model_info = parts[1].split("-", 1)
+                                if len(model_info) >= 2:
+                                    model_id = model_info[1]
+
+                                    # 查找对应的轮次记录
+                                    for round_record in debate_session.rounds:
+                                        if round_record.model_id == model_id and round_record.round_number == round_num:
+                                            end_event = {
+                                                "event": "debate:model:end",
+                                                "data": {
+                                                    "rebuttalId": rebuttal_id,
+                                                    "modelId": model_id,
+                                                    "roundNumber": round_num,
+                                                    "content": round_record.content,
+                                                    "timestamp": time.time()
+                                                }
+                                            }
+                                            yield f"event: {end_event['event']}\n"
+                                            yield f"data: {json.dumps(end_event['data'])}\n\n"
+
+                                            # 保存到会话
+                                            rebuttal = Rebuttal(
+                                                id=rebuttal_id,
+                                                model_id=model_id,
+                                                target_model_id=None,
+                                                content=round_record.content,
+                                                quoted_text=None,
+                                                is_complete=True
+                                            )
+
+                                            # 添加到 debateRounds
+                                            if "debateRounds" not in session_data:
+                                                session_data["debateRounds"] = []
+
+                                            # 查找或创建对应的轮次
+                                            round_found = False
+                                            for dr in session_data["debateRounds"]:
+                                                if dr["roundNumber"] == round_num:
+                                                    dr["rebuttals"].append(rebuttal.to_dict())
+                                                    round_found = True
+                                                    break
+
+                                            if not round_found:
+                                                new_round = DebateRoundType(
+                                                    round_number=round_num,
+                                                    rebuttals=[rebuttal]
+                                                )
+                                                session_data["debateRounds"].append(new_round.to_dict())
+                                            break
+
+                        # 清空活跃 rebuttals
+                        session_data["active_rebuttals"].clear()
+
+                    # 发送轮次结束事件
+                    round_end_event = {
+                        "event": "debate:round:end",
+                        "data": {
+                            "roundNumber": round_num,
+                            "timestamp": event.get("timestamp")
+                        }
+                    }
+                    yield f"event: {round_end_event['event']}\n"
+                    yield f"data: {json.dumps(round_end_event['data'])}\n\n"
+
+                elif event_type == "model:stream:error":
+                    error_event = {
+                        "event": "debate:error",
+                        "data": {
+                            "error": event.get("error"),
+                            "modelId": event.get("model_id"),
+                            "timestamp": time.time()
+                        }
+                    }
+                    yield f"event: {error_event['event']}\n"
+                    yield f"data: {json.dumps(error_event['data'])}\n\n"
+
+            # 发送完成事件
+            complete_event = {
+                "event": "debate:complete",
+                "data": {
+                    "totalRounds": config.max_rounds,
+                    "timestamp": time.time()
+                }
+            }
+            yield f"event: {complete_event['event']}\n"
+            yield f"data: {json.dumps(complete_event['data'])}\n\n"
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            error_event = {
+                "event": "debate:error",
+                "data": {
+                    "error": str(e),
+                    "timestamp": time.time()
+                }
+            }
+            yield f"event: {error_event['event']}\n"
+            yield f"data: {json.dumps(error_event['data'])}\n\n"
+
+    return StreamingResponse(
+        debate_event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
 
 
 @app.post("/api/session/{session_id}/stop")
@@ -329,7 +723,7 @@ async def stop_session(session_id: str):
     }
 
 
-@app.get("/api/session/{session_id}/debate")
+@app.get("/api/session/{session_id}/debate/status")
 async def get_debate_status(session_id: str):
     """获取辩论状态"""
     if session_id not in sessions:

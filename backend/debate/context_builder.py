@@ -127,39 +127,42 @@ class DebateContextBuilder:
         current_model_id: str,
         round_number: int,
         original_question: str,
-        history: Optional[List[Dict[str, Any]]] = None
-    ) -> DebateContext:
+        other_models_outputs: Optional[Dict[str, str]] = None,
+        previous_rebuttals: Optional[List[Dict[str, Any]]] = None
+    ) -> Dict[str, Any]:
         """
-        构建辩论上下文
+        构建辩论上下文，返回适合直接传给模型 API 的格式
 
         Args:
             session_id: 会话 ID
             current_model_id: 当前模型 ID
-            round_number: 辩论轮次
+            round_number: 辩论轮次（从 1 开始）
             original_question: 原始问题
-            history: 历史辩论记录（可选）
+            other_models_outputs: 其他模型的输出（第 1 轮使用）Dict[model_id, content]
+            previous_rebuttals: 上一轮的反驳列表（后续轮使用）
 
         Returns:
-            DebateContext: 辩论上下文对象
+            Dict: 包含 messages 的字典，可直接传给模型适配器
+                  {"messages": [{"role": "user", "content": "..."}]}
 
         Raises:
-            ValueError: 如果会话中没有足够的模型输出
+            ValueError: 如果参数不足或不合法
         """
-        all_outputs = self.get_session_outputs(session_id)
-
-        if len(all_outputs) < 2:
-            raise ValueError(
-                f"至少需要 2 个模型的输出才能进入辩论阶段，当前只有 {len(all_outputs)} 个"
-            )
-
-        # 获取对手的输出（排除当前模型）
-        opponent_outputs = [
-            output for output in all_outputs
-            if output.model_id != current_model_id
-        ]
-
-        # 构建对手观点文本
-        opponent_views = self._format_opponent_views(opponent_outputs)
+        # 验证至少有其他模型的输出
+        if round_number == 1:
+            if not other_models_outputs or len(other_models_outputs) < 1:
+                raise ValueError(
+                    f"第 1 轮辩论至少需要 1 个其他模型的输出，当前有 {len(other_models_outputs or {})} 个"
+                )
+            # 第 1 轮：基于首轮输出
+            opponent_views = self._format_first_round_views(other_models_outputs)
+        else:
+            if not previous_rebuttals or len(previous_rebuttals) < 1:
+                raise ValueError(
+                    f"第 {round_number} 轮辩论需要上一轮的反驳记录"
+                )
+            # 后续轮：基于上一轮的反驳
+            opponent_views = self._format_rebuttal_views(previous_rebuttals, current_model_id)
 
         # 生成辩论 Prompt
         debate_prompt = self.debate_prompt_template.format(
@@ -167,22 +170,91 @@ class DebateContextBuilder:
             opponent_views=opponent_views
         )
 
-        context = DebateContext(
-            session_id=session_id,
-            round_number=round_number,
-            current_model_id=current_model_id,
-            opponent_outputs=opponent_outputs,
-            debate_prompt=debate_prompt,
-            original_question=original_question,
-            history=history or []
-        )
-
         logger.info(
             f"Built debate context for model {current_model_id}, "
-            f"round {round_number}, {len(opponent_outputs)} opponents"
+            f"round {round_number}"
         )
 
-        return context
+        # 返回适合模型 API 的格式
+        return {
+            "messages": [
+                {
+                    "role": "user",
+                    "content": debate_prompt
+                }
+            ]
+        }
+
+    def _format_first_round_views(self, outputs: Dict[str, str]) -> str:
+        """
+        格式化第一轮辩论的其他模型观点
+
+        Args:
+            outputs: 其他模型的输出 Dict[model_id, content]
+
+        Returns:
+            格式化后的文本
+        """
+        print(f"\n[CONTEXT] Formatting first round views for {len(outputs)} models")
+        for model_id, content in outputs.items():
+            print(f"[CONTEXT]   Model: {model_id}")
+            print(f"[CONTEXT]   Content length: {len(content)} chars")
+            print(f"[CONTEXT]   Preview: {content[:100]}...")
+
+        formatted_views = []
+
+        for i, (model_id, content) in enumerate(outputs.items(), 1):
+            view = f"""
+### 模型 {i}: {model_id}
+{content}
+
+---
+"""
+            formatted_views.append(view)
+
+        result = "\n".join(formatted_views)
+        print(f"[CONTEXT] Formatted views total length: {len(result)} chars\n")
+        return result
+
+    def _format_rebuttal_views(
+        self,
+        rebuttals: List[Dict[str, Any]],
+        current_model_id: str
+    ) -> str:
+        """
+        格式化后续轮次的反驳观点
+
+        Args:
+            rebuttals: 上一轮的反驳列表
+            current_model_id: 当前模型 ID（排除自己的反驳）
+
+        Returns:
+            格式化后的文本
+        """
+        formatted_views = []
+
+        # 过滤掉当前模型自己的反驳
+        other_rebuttals = [
+            r for r in rebuttals
+            if r.get("modelId") != current_model_id
+        ]
+
+        for i, rebuttal in enumerate(other_rebuttals, 1):
+            model_id = rebuttal.get("modelId", "未知模型")
+            content = rebuttal.get("content", "")
+            target = rebuttal.get("targetModelId", "")
+
+            target_info = f"（针对 {target}）" if target else ""
+
+            view = f"""
+### 反驳 {i}: {model_id} {target_info}
+{content}
+
+---
+"""
+            formatted_views.append(view)
+
+        return "\n".join(formatted_views)
 
     def _format_opponent_views(self, outputs: List[ModelOutput]) -> str:
         """

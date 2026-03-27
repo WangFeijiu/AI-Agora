@@ -17,7 +17,7 @@ import time
 
 from ..adapters.base import IModelAdapter, StreamChunk
 from ..core.scheduler import ConcurrentScheduler
-from .context_builder import DebateContextBuilder, DebateContext
+from .context_builder import DebateContextBuilder
 from .interrupt import InterruptHandler, InterruptSignal, get_interrupt_handler
 
 logger = logging.getLogger(__name__)
@@ -222,6 +222,31 @@ class DebateController:
                 "timestamp": time.time()
             }
 
+            # 收集其他模型的输出（用于构建上下文）
+            # 第 1 轮：使用首轮输出；后续轮：使用上一轮的反驳
+            if round_num == 1:
+                # 从会话历史获取首轮输出
+                all_outputs = self.context_builder.get_session_outputs(session_id)
+                logger.info(f"[DEBATE] Round 1: Retrieved {len(all_outputs)} outputs from context_builder")
+                for output in all_outputs:
+                    logger.info(f"[DEBATE]   - {output.model_id}: {len(output.content)} chars")
+                other_models_outputs_map = {
+                    output.model_id: output.content
+                    for output in all_outputs
+                }
+            else:
+                # 使用上一轮的反驳
+                # 将 DebateRound 对象转换为字典格式
+                previous_round_rebuttals = [
+                    {
+                        "modelId": r.model_id,
+                        "content": r.content,
+                        "targetModelId": None  # 可以后续添加目标模型逻辑
+                    }
+                    for r in session.rounds
+                    if r.round_number == round_num - 1
+                ]
+
             # 顺序执行每个模型
             for adapter in adapters:
                 # 再次检查中断
@@ -229,12 +254,30 @@ class DebateController:
                     break
 
                 # 构建辩论上下文
-                context = self.context_builder.build_context(
-                    session_id=session_id,
-                    current_model_id=adapter.model_id,
-                    round_number=round_num,
-                    original_question=original_question
-                )
+                if round_num == 1:
+                    # 过滤掉当前模型的输出
+                    other_outputs = {
+                        mid: content
+                        for mid, content in other_models_outputs_map.items()
+                        if mid != adapter.model_id
+                    }
+                    context = self.context_builder.build_context(
+                        session_id=session_id,
+                        current_model_id=adapter.model_id,
+                        round_number=round_num,
+                        original_question=original_question,
+                        other_models_outputs=other_outputs,
+                        previous_rebuttals=None
+                    )
+                else:
+                    context = self.context_builder.build_context(
+                        session_id=session_id,
+                        current_model_id=adapter.model_id,
+                        round_number=round_num,
+                        original_question=original_question,
+                        other_models_outputs=None,
+                        previous_rebuttals=previous_round_rebuttals
+                    )
 
                 # 准备消息
                 messages = self._prepare_messages(context)
@@ -306,6 +349,17 @@ class DebateController:
                 if config.enable_interrupt:
                     self.interrupt_handler.save_round(session_id)
 
+                # 发送模型完成事件
+                yield {
+                    "event": "debate:model:end",
+                    "session_id": session_id,
+                    "round": round_num,
+                    "model_id": adapter.model_id,
+                    "content": round_content,
+                    "token_count": round_tokens,
+                    "timestamp": time.time()
+                }
+
             # 发送轮次结束事件
             yield {
                 "event": "debate:round:end",
@@ -352,15 +406,50 @@ class DebateController:
                 "timestamp": time.time()
             }
 
+            # 收集其他模型的输出
+            if round_num == 1:
+                all_outputs = self.context_builder.get_session_outputs(session_id)
+                other_models_outputs_map = {
+                    output.model_id: output.content
+                    for output in all_outputs
+                }
+            else:
+                previous_round_rebuttals = [
+                    {
+                        "modelId": r.model_id,
+                        "content": r.content,
+                        "targetModelId": None
+                    }
+                    for r in session.rounds
+                    if r.round_number == round_num - 1
+                ]
+
             # 为每个模型构建上下文
             contexts = []
             for adapter in adapters:
-                context = self.context_builder.build_context(
-                    session_id=session_id,
-                    current_model_id=adapter.model_id,
-                    round_number=round_num,
-                    original_question=original_question
-                )
+                if round_num == 1:
+                    other_outputs = {
+                        mid: content
+                        for mid, content in other_models_outputs_map.items()
+                        if mid != adapter.model_id
+                    }
+                    context = self.context_builder.build_context(
+                        session_id=session_id,
+                        current_model_id=adapter.model_id,
+                        round_number=round_num,
+                        original_question=original_question,
+                        other_models_outputs=other_outputs,
+                        previous_rebuttals=None
+                    )
+                else:
+                    context = self.context_builder.build_context(
+                        session_id=session_id,
+                        current_model_id=adapter.model_id,
+                        round_number=round_num,
+                        original_question=original_question,
+                        other_models_outputs=None,
+                        previous_rebuttals=previous_round_rebuttals
+                    )
                 contexts.append((adapter, context))
 
             # 并发执行所有模型
@@ -369,7 +458,7 @@ class DebateController:
             start_time = time.time()
 
             # 创建并发任务
-            async def run_model(adapter: IModelAdapter, context: DebateContext):
+            async def run_model(adapter: IModelAdapter, context: Dict[str, Any]):
                 """运行单个模型"""
                 messages = self._prepare_messages(context)
                 content = ""
@@ -476,19 +565,17 @@ class DebateController:
                 "timestamp": time.time()
             }
 
-    def _prepare_messages(self, context: DebateContext) -> List[Dict[str, str]]:
+    def _prepare_messages(self, context: Dict[str, Any]) -> List[Dict[str, str]]:
         """
         准备消息列表
 
         Args:
-            context: 辩论上下文
+            context: 辩论上下文字典（包含 messages 键）
 
         Returns:
             消息列表
         """
-        return [
-            {"role": "user", "content": context.debate_prompt}
-        ]
+        return context.get("messages", [])
 
     def get_session(self, session_id: str) -> Optional[DebateSession]:
         """

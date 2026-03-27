@@ -52,6 +52,22 @@ export type {
   ExportButtonProps
 } from './analysis';
 
+// 导入辩论相关类型
+export type {
+  Rebuttal,
+  DebateRound,
+  DebateRequest,
+  DebateRoundStartPayload,
+  DebateModelStartPayload,
+  DebateModelChunkPayload,
+  DebateModelEndPayload,
+  DebateRoundEndPayload,
+  DebateCompletePayload,
+  DebateErrorPayload
+} from './debate';
+
+export { DebateEventType } from './debate';
+
 /**
  * 模型信息
  */
