@@ -52,6 +52,7 @@ export interface DebateModelStartPayload {
   rebuttalId: string;
   modelId: string;
   targetModelId: string | null;
+  roundNumber?: number;
   timestamp: string;
 }
 

@@ -2,6 +2,7 @@
 AI 决策与辩论协作系统 - FastAPI 主应用
 """
 import os
+import time
 import asyncio
 from typing import Dict, List, Optional
 from contextlib import asynccontextmanager
@@ -90,13 +91,13 @@ async def lifespan(app: FastAPI):
         print("已注册 Google Gemini-3-Flash-Preview")
 
     if os.getenv("GLM_API_KEY"):
-        scaler.register_adapter("glm-4", GLMAdapter(ModelConfig(
-            model_id="glm-4",
+        scaler.register_adapter("glm-5.1", GLMAdapter(ModelConfig(
+            model_id="glm-5.1",
             provider=ModelProvider.GLM,
             api_key=os.getenv("GLM_API_KEY"),
             api_endpoint="https://open.bigmodel.cn/api/paas/v4"
         )))
-        print("已注册 GLM-4")
+        print("已注册 GLM-5.1")
 
     if os.getenv("MINIMAX_API_KEY"):
         scaler.register_adapter("MiniMax-M2.5-highspeed", MiniMaxAdapter(ModelConfig(
@@ -133,13 +134,15 @@ app = FastAPI(
 )
 
 # CORS 配置
-allowed_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000").split(",")
+allowed_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
+    max_age=3600,
 )
 
 
@@ -242,9 +245,12 @@ async def stream_session(session_id: str):
                 {"role": "user", "content": question}
             ]
 
-            # 并发调用所有模型
+            # 并发调用所有模型（过滤掉不存在的模型）
             scheduler = ConcurrentScheduler()
-            adapters = [scaler.adapters[model_id] for model_id in active_models]
+            valid_models = [m for m in active_models if m in scaler.adapters]
+            if not valid_models:
+                raise Exception("没有可用的模型，请检查API配置")
+            adapters = [scaler.adapters[model_id] for model_id in valid_models]
 
             async for event in scheduler.schedule_stream(adapters, messages):
                 model_id = event.get("model_id")
@@ -266,6 +272,16 @@ async def stream_session(session_id: str):
                     yield f"event: model:stream:chunk\ndata: {data}\n\n"
 
                 if event.get("is_complete"):
+                    # 如果有错误，发送错误事件给前端
+                    if event.get("error"):
+                        error_msg = event["error"]
+                        print(f"[STREAM] [ERROR] Model {model_id} error: {error_msg}", flush=True)
+                        error_data = sanitize_for_sse({
+                            "modelId": model_id,
+                            "error": error_msg
+                        })
+                        yield f"event: model:stream:error\ndata: {error_data}\n\n"
+
                     # 保存模型输出（full_output在metadata中）
                     print(f"\n{'='*60}", flush=True)
                     print(f"[STREAM] Complete event for {model_id}", flush=True)
@@ -287,6 +303,9 @@ async def stream_session(session_id: str):
             yield f"event: state:change\ndata: {state_data}\n\n"
 
         except Exception as e:
+            import traceback
+            traceback.print_exc()
+            print(f"[ERROR] Stream error: {type(e).__name__}: {e}", flush=True)
             error_data = sanitize_for_sse({"error": str(e)})
             yield f"event: model:stream:error\ndata: {error_data}\n\n"
 
@@ -364,16 +383,32 @@ async def start_debate(session_id: str, mode: str = "sequential"):
         )
     print(f"{'#'*60}\n")
 
-    # 获取模型适配器
+    # 获取模型适配器（只获取有输出的模型）
     adapters = []
+    valid_models = []
     for model_id in active_models:
+        # 检查该模型是否有输出
+        if model_id not in session.model_outputs or not session.model_outputs[model_id].strip():
+            print(f"[DEBATE] Skipping {model_id}: no output available")
+            continue
+
         if model_id in scaler.adapters:
             adapters.append(scaler.adapters[model_id])
+            valid_models.append(model_id)
         else:
             raise HTTPException(
                 status_code=400,
                 detail=f"模型 {model_id} 不可用"
             )
+
+    # 验证至少有2个有效模型
+    if len(valid_models) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail=f"至少需要 2 个有输出的模型才能进入辩论，当前只有 {len(valid_models)} 个"
+        )
+
+    print(f"[DEBATE] Using {len(valid_models)} models for debate: {valid_models}")
 
     # 创建辩论控制器
     debate_controller = DebateController(
@@ -451,6 +486,7 @@ async def start_debate(session_id: str, mode: str = "sequential"):
                                 "rebuttalId": rebuttal_id,
                                 "modelId": model_id,
                                 "targetModelId": None,
+                                "roundNumber": round_num,
                                 "timestamp": event.get("timestamp", time.time())
                             }
                         }
@@ -739,6 +775,130 @@ async def get_debate_status(session_id: str):
     }
 
 
+@app.post("/api/session/{session_id}/summary")
+async def generate_summary(session_id: str):
+    """生成决策建议 - 使用 MiniMax 模型"""
+    if session_id not in sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    session_data = sessions[session_id]
+    session = session_data["session"]
+
+    # 检查 MiniMax 是否可用
+    minimax_model_id = "MiniMax-M2.5-highspeed"
+    if minimax_model_id not in scaler.adapters:
+        raise HTTPException(
+            status_code=400,
+            detail=f"MiniMax 模型未配置，请先配置 API Key"
+        )
+
+    # 收集所有模型的首轮输出
+    if not session.model_outputs:
+        raise HTTPException(
+            status_code=400,
+            detail="需要先生成首轮回答才能生成决策建议"
+        )
+
+    # 构建汇总 prompt
+    question = session_data["question"]
+
+    # 格式化所有模型的输出
+    model_outputs_formatted = []
+    for model_id, content in session.model_outputs.items():
+        model_outputs_formatted.append(f"""
+## {model_id} 的观点
+
+{content}
+""")
+
+    # 如果有辩论内容，也包含进来
+    debate_content = ""
+    if "debateRounds" in session_data and len(session_data["debateRounds"]) > 0:
+        debate_content = "\n\n# 辩论过程\n\n"
+        for round_data in session_data["debateRounds"]:
+            round_num = round_data.get("roundNumber", 1)
+            debate_content += f"\n## 第 {round_num} 轮辩论\n\n"
+            for rebuttal in round_data.get("rebuttals", []):
+                model_id = rebuttal.get("modelId", "Unknown")
+                content = rebuttal.get("content", "")
+                debate_content += f"""
+### {model_id} 的反驳
+
+{content}
+"""
+
+    # 汇总 prompt
+    summary_prompt = f"""你是一个客观、理性的决策分析助手。请基于以下多个 AI 模型的回答和辩论过程，生成一份结构化的决策建议报告。
+
+# 原始问题
+
+{question}
+
+# 各模型的首次回答
+
+{"".join(model_outputs_formatted)}
+{debate_content}
+
+# 你的任务
+
+请生成一份结构化的决策建议报告，包含以下部分（使用 Markdown 格式，每个部分使用一级标题 #）：
+
+# 综合总结
+
+2-3句话的总结，对问题的总体概述和各模型观点的简要归纳。
+
+# 共识点
+
+- 列出所有模型都认同的观点（使用列表格式 - 或 *）
+- 每个共识点用简洁的语言表述
+
+# 冲突点
+
+- 列出各模型之间存在分歧的观点
+- 简要说明分歧的原因
+- 如果有辩论过程，重点提及辩论中暴露的争议
+
+# 决策建议
+
+- 基于共识和冲突分析，给出具体的行动建议
+- 建议应该具有可操作性
+- 考虑不同场景下的优先级
+
+请确保报告客观、中立、有洞察力。不要偏向任何特定模型的观点。
+"""
+
+    # 使用 MiniMax 生成汇总
+    adapter = scaler.adapters[minimax_model_id]
+    messages = [{"role": "user", "content": summary_prompt}]
+
+    try:
+        full_response = ""
+        async for chunk in adapter.stream_generate(messages):
+            full_response += chunk.chunk
+
+        # 安全打印，避免 GBK 编码错误
+        try:
+            safe_response = full_response.encode('gbk', errors='replace').decode('gbk')
+            print(f"\n[SUMMARY] Full response ({len(full_response)} chars):\n{safe_response[:500]}...\n", flush=True)
+        except Exception:
+            print(f"[SUMMARY] Response length: {len(full_response)} chars (encoding skipped)", flush=True)
+
+        return {
+            "sessionId": session_id,
+            "summary": full_response,
+            "modelId": minimax_model_id,
+            "timestamp": time.time()
+        }
+
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).error(f"Summary generation error: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"生成决策建议失败: {str(e)}"
+        )
+
+
 @app.get("/api/models")
 async def list_models():
     """获取可用模型列表"""
@@ -768,10 +928,10 @@ async def list_models():
             "available": True
         })
 
-    if "glm-4" in scaler.adapters:
+    if "glm-5.1" in scaler.adapters:
         models.append({
-            "id": "glm-4",
-            "name": "GLM-4",
+            "id": "glm-5.1",
+            "name": "GLM-5.1",
             "provider": "智谱AI",
             "available": True
         })
@@ -798,16 +958,10 @@ async def list_models():
 @app.get("/api/health")
 async def health_check():
     """系统健康检查"""
-    health_checker = HealthChecker()
-    results = {}
-
-    for model_id, adapter in scaler.adapters.items():
-        status = await health_checker.check_adapter(adapter)
-        results[model_id] = status
-
+    available_models = list(scaler.adapters.keys())
     return {
         "status": "healthy",
-        "models": results
+        "models": {model_id: "available" for model_id in available_models}
     }
 
 

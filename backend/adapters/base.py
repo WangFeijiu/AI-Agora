@@ -27,8 +27,8 @@ class ModelConfig:
     api_key: str
     api_endpoint: str
     temperature: float = 0.7
-    max_tokens: int = 2000
-    timeout: int = 30  # 超时时间（秒）
+    max_tokens: int = 4096  # 增加到 4096 以支持更长的辩论输出
+    timeout: int = 60  # 增加超时时间到 60 秒（辩论可能需要更长时间）
     max_retries: int = 3  # 最大重试次数
 
 

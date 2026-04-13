@@ -174,15 +174,36 @@ class KimiAdapter(IModelAdapter):
                 await asyncio.sleep(2 ** retry_count)
 
             except httpx.HTTPStatusError as e:
+                # 读取响应内容以获取错误详情
+                error_content = ""
+                try:
+                    error_content = e.response.text
+                except Exception:
+                    # 流式响应无法直接读取，尝试其他方式
+                    pass
+
                 retry_count += 1
                 if retry_count >= self.config.max_retries:
-                    raise Exception(f"Kimi API error: {e.response.status_code} - {e.response.text}")
+                    # 检查是否是token耗尽
+                    if e.response.status_code == 402 or "quota" in error_content.lower() or "balance" in error_content.lower():
+                        raise Exception(f"[余额不足] Kimi API token已耗尽，请充值后重试")
+                    elif e.response.status_code == 429:
+                        raise Exception(f"[请求限流] Kimi API请求过于频繁，请稍后重试")
+                    else:
+                        raise Exception(f"[API错误] Kimi API返回 {e.response.status_code}: {error_content[:200]}")
                 await asyncio.sleep(2 ** retry_count)
 
             except Exception as e:
+                error_msg = str(e)
                 retry_count += 1
                 if retry_count >= self.config.max_retries:
-                    raise Exception(f"Kimi model {self.model_id} failed: {str(e)}")
+                    # 检查常见错误类型
+                    if "Attempted to access streaming response content" in error_msg:
+                        raise Exception(f"[响应错误] Kimi API返回了错误响应，可能是token耗尽或API异常")
+                    elif "timeout" in error_msg.lower():
+                        raise Exception(f"[超时错误] Kimi API响应超时")
+                    else:
+                        raise Exception(f"[未知错误] Kimi模型调用失败: {error_msg}")
                 await asyncio.sleep(2 ** retry_count)
 
     async def generate(

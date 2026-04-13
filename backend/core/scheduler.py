@@ -178,6 +178,7 @@ class ConcurrentScheduler:
                 task.status = TaskStatus.FAILED
                 task.error = str(e)
                 logger.error(f"Task {task.task_id} failed: {e}")
+                print(f"\n[ERROR] Task {task.model_id} ({task.task_id}) failed: {e}", flush=True)
 
                 # 发送错误事件
                 await output_queue.put({

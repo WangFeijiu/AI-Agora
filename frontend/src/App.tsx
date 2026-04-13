@@ -20,19 +20,18 @@ interface ModelResponse {
 
 // Meta-Model Summary types
 interface SummaryData {
-  consensus: string[]
-  conflicts: string[]
-  suggestions: string[]
-  summary: string
+  rawMarkdown: string
 }
 
 function App() {
   const [question, setQuestion] = useState('')
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [selectedModels, setSelectedModels] = useState<string[]>(['glm-4'])
+  const [selectedModels, setSelectedModels] = useState<string[]>(['glm-5.1'])
   const [modelResponses, setModelResponses] = useState<Record<string, ModelResponse>>({})
+  const [modelErrors, setModelErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
   const [streaming, setStreaming] = useState(false)
+  const [hasEmptyOutputs, setHasEmptyOutputs] = useState(false) // 跟踪是否有空输出
 
   // Debate state
   const [debateMode, setDebateMode] = useState<'sequential' | 'concurrent'>('sequential')
@@ -55,7 +54,7 @@ function App() {
   const [showAdminPanel, setShowAdminPanel] = useState(false)
 
   const availableModels = [
-    { id: 'glm-4', name: 'GLM-4', provider: '智谱AI' },
+    { id: 'glm-5.1', name: 'GLM-5.1', provider: '智谱AI' },
     { id: 'MiniMax-M2.5-highspeed', name: 'MiniMax M2.5', provider: 'MiniMax' },
     { id: 'kimi-k2-thinking', name: 'Kimi K2 Thinking', provider: 'Kimi' },
     { id: 'gpt-4', name: 'GPT-4', provider: 'OpenAI' },
@@ -77,6 +76,8 @@ function App() {
 
     setLoading(true)
     setModelResponses({})
+    setModelErrors({})
+    setHasEmptyOutputs(false)
 
     // 初始化所有选中模型的响应状态
     const initialResponses: Record<string, ModelResponse> = {}
@@ -143,12 +144,40 @@ function App() {
           if (stateData.to === 'completed') {
             eventSource.close()
             setStreaming(false)
-            // 标记所有模型为完成
+            // 标记所有模型为完成，并检查空输出
             setModelResponses(prev => {
               const updated = { ...prev }
+              const emptyModels: string[] = []
+
               Object.keys(updated).forEach(modelId => {
                 updated[modelId] = { ...updated[modelId], streaming: false, completed: true }
+                // 检查空输出
+                if (!updated[modelId].content || updated[modelId].content.trim().length === 0) {
+                  emptyModels.push(modelId)
+                }
               })
+
+              // 如果有模型输出为空，显示警告并设置状态
+              if (emptyModels.length > 0) {
+                setHasEmptyOutputs(true) // 标记有空输出，禁用辩论
+
+                const modelNames = emptyModels.map(id => {
+                  const nameMap: Record<string, string> = {
+                    'glm-5.1': 'GLM-5.1',
+                    'kimi-k2-thinking': 'Kimi K2 Thinking',
+                    'MiniMax-M2.5-highspeed': 'MiniMax',
+                    'gpt-4': 'GPT-4',
+                    'claude-3-opus': 'Claude-3',
+                    'gemini-3-flash-preview': 'Gemini'
+                  }
+                  return nameMap[id] || id
+                }).join('、')
+
+                alert(`⚠️ 以下模型未生成回答：${modelNames}\n\n可能原因：\n1. API Token已耗尽\n2. API密钥配置错误\n3. 网络连接问题\n\n注意：辩论功能已被禁用，请使用有输出的模型进行辩论，或检查API配置后重新提问。`)
+              } else {
+                setHasEmptyOutputs(false) // 所有模型都有输出
+              }
+
               return updated
             })
           }
@@ -162,8 +191,22 @@ function App() {
         try {
           const errorData = JSON.parse(event.data)
           console.error('模型错误:', errorData)
-          eventSource.close()
-          setStreaming(false)
+
+          // 保存错误信息
+          if (errorData.modelId) {
+            setModelErrors(prev => ({
+              ...prev,
+              [errorData.modelId]: errorData.error || '未知错误'
+            }))
+          }
+
+          // 显示友好的错误提示
+          const errorMsg = errorData.error || '未知错误'
+          if (errorMsg.includes('余额不足') || errorMsg.includes('token已耗尽')) {
+            alert(`⚠️ ${errorData.modelId || '某个模型'} Token已耗尽！\n\n请充值后重试，或使用其他模型。`)
+          } else if (errorMsg.includes('请求限流')) {
+            alert(`⚠️ ${errorData.modelId || '某个模型'} 请求过于频繁！\n\n请稍后重试。`)
+          }
         } catch (err) {
           console.error('解析错误失败:', err)
         }
@@ -219,38 +262,34 @@ function App() {
     setShowSummary(true)
 
     try {
-      // Simulate AI summary generation based on model responses
-      const allResponses = Object.entries(modelResponses)
-        .map(([modelId, response]) => `${modelId}: ${response.content}`)
-        .join('\n\n')
+      console.log('[App] Generating summary for session:', sessionId)
 
-      // Generate mock summary based on the question and responses
-      const summary: SummaryData = {
-        summary: `根据对问题的分析，多个 AI 模型提供了不同的视角和答案。以下是综合分析结果：`,
-        consensus: [
-          '多个模型都认同问题的核心概念',
-          'AI 技术的发展对社会产生深远影响',
-          '需要考虑技术发展的伦理和安全问题'
-        ],
-        conflicts: [
-          '在实现路径上存在分歧（渐进式 vs 激进式）',
-          '对风险评估的侧重点不同',
-          '对短期 vs 长期影响的优先级不同'
-        ],
-        suggestions: [
-          '建议采用渐进式方法，平衡创新与风险',
-          '加强跨学科合作，综合多方观点',
-          '建立持续评估机制，及时调整策略',
-          '重点关注AI对齐和安全研究'
-        ]
+      const response = await fetch(`http://localhost:8000/api/session/${sessionId}/summary`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.detail || '生成决策建议失败')
       }
 
-      // Simulate processing delay
-      await new Promise(resolve => setTimeout(resolve, 1500))
-      setSummaryData(summary)
+      const data = await response.json()
+      console.log('[App] Summary response:', data)
+
+      const summaryData: SummaryData = {
+        rawMarkdown: data.summary || '综合分析报告已生成'
+      }
+
+      setSummaryData(summaryData)
+      console.log('[App] Summary data:', summaryData)
 
     } catch (error) {
       console.error('生成汇总失败:', error)
+      // 显示错误提示
+      alert(`生成决策建议失败: ${error instanceof Error ? error.message : '未知错误'}`)
     } finally {
       setSummaryLoading(false)
     }
@@ -322,6 +361,42 @@ function App() {
         const newMap = new Map(prev)
         newMap.set(payload.rebuttalId, '')
         return newMap
+      })
+
+      // 立即创建一个空的 rebuttal 到 rounds 中，让流式内容有地方显示
+      const roundNum = payload.roundNumber || currentDebateRound
+      setDebateRounds(prev => {
+        const updated = [...prev]
+        let roundIndex = updated.findIndex(r => r.roundNumber === roundNum)
+
+        const newRebuttal: Rebuttal = {
+          id: payload.rebuttalId,
+          modelId: payload.modelId,
+          targetModelId: payload.targetModelId || null,
+          content: '',
+          quotedText: null,
+          timestamp: payload.timestamp || new Date().toISOString(),
+          isComplete: false
+        }
+
+        if (roundIndex === -1) {
+          // 创建新轮次
+          updated.push({
+            roundNumber: roundNum,
+            rebuttals: [newRebuttal],
+            timestamp: payload.timestamp || new Date().toISOString()
+          })
+        } else {
+          // 检查是否已存在同 id 的 rebuttal，避免重复添加
+          const exists = updated[roundIndex].rebuttals.some(r => r.id === payload.rebuttalId)
+          if (!exists) {
+            updated[roundIndex] = {
+              ...updated[roundIndex],
+              rebuttals: [...updated[roundIndex].rebuttals, newRebuttal]
+            }
+          }
+        }
+        return updated
       })
     },
     onModelChunk: (payload: DebateModelChunkPayload) => {
@@ -540,6 +615,21 @@ function App() {
                           {response.content}
                         </ReactMarkdown>
                       </div>
+                    ) : modelErrors[modelId] ? (
+                      <div className="text-red-400 text-sm">
+                        <div className="flex items-start gap-2">
+                          <span className="text-red-500 text-lg">⚠️</span>
+                          <div>
+                            <p className="font-semibold mb-1">生成失败</p>
+                            <p className="text-red-300 text-xs">{modelErrors[modelId]}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : response.completed ? (
+                      <div className="text-gray-500 text-sm italic">
+                        <p>该模型未生成任何内容。</p>
+                        <p className="text-xs mt-1 text-gray-600">可能原因：Token已耗尽或API配置错误</p>
+                      </div>
                     ) : (
                       <div className="text-gray-500 text-sm italic">
                         等待回答...
@@ -605,18 +695,27 @@ function App() {
                 {!isDebating ? (
                   <button
                     onClick={startDebate}
-                    disabled={debateLoading || selectedModels.length < 2}
+                    disabled={debateLoading || selectedModels.length < 2 || hasEmptyOutputs}
                     className="px-6 py-3 bg-red-600 hover:bg-red-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded-lg font-medium transition-colors"
                   >
-                    {debateLoading ? '启动中...' : '开始辩论'}
+                    {debateLoading ? '辩论中...' : '开启辩论'}
                   </button>
                 ) : (
                   <button
                     onClick={stopDebate}
-                    className="px-6 py-3 bg-yellow-600 hover:bg-yellow-700 rounded-lg font-medium transition-colors"
+                    disabled={debateLoading}
+                    className="px-6 py-3 bg-gray-600 hover:bg-gray-700 disabled:bg-gray-700 disabled:cursor-not-allowed rounded-lg font-medium transition-colors"
                   >
                     停止辩论
                   </button>
+                )}
+
+                {/* 提示信息 */}
+                {hasEmptyOutputs && !isDebating && (
+                  <div className="flex items-center text-yellow-500 text-sm px-4 py-2 bg-yellow-900/20 rounded-lg border border-yellow-700">
+                    <span className="mr-2">⚠️</span>
+                    <span>部分模型未生成回答，辩论功能已禁用。请重新提问或检查API配置。</span>
+                  </div>
                 )}
               </div>
 
@@ -930,63 +1029,38 @@ function App() {
                     </div>
                   </div>
                 ) : summaryData ? (
-                  <div className="space-y-6">
-                    {/* Summary */}
-                    <div className="bg-gray-800 rounded-lg p-4">
-                      <h3 className="font-semibold text-lg mb-2 flex items-center gap-2">
-                        <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
-                        综合分析
-                      </h3>
-                      <p className="text-gray-300">{summaryData.summary}</p>
-                    </div>
-
-                    {/* Consensus Points */}
-                    <div className="bg-gray-800 rounded-lg p-4 border-l-4 border-green-500">
-                      <h3 className="font-semibold text-lg mb-3 flex items-center gap-2">
-                        <span className="w-2 h-2 bg-green-500 rounded-full"></span>
-                        共识点
-                      </h3>
-                      <ul className="space-y-2">
-                        {summaryData.consensus.map((point, idx) => (
-                          <li key={idx} className="flex items-start gap-2 text-gray-300">
-                            <span className="text-green-400 mt-1">✓</span>
-                            {point}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    {/* Conflict Points */}
-                    <div className="bg-gray-800 rounded-lg p-4 border-l-4 border-red-500">
-                      <h3 className="font-semibold text-lg mb-3 flex items-center gap-2">
-                        <span className="w-2 h-2 bg-red-500 rounded-full"></span>
-                        冲突点
-                      </h3>
-                      <ul className="space-y-2">
-                        {summaryData.conflicts.map((conflict, idx) => (
-                          <li key={idx} className="flex items-start gap-2 text-gray-300">
-                            <span className="text-red-400 mt-1">⚠</span>
-                            {conflict}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    {/* Suggestions */}
-                    <div className="bg-gray-800 rounded-lg p-4 border-l-4 border-purple-500">
-                      <h3 className="font-semibold text-lg mb-3 flex items-center gap-2">
-                        <span className="w-2 h-2 bg-purple-500 rounded-full"></span>
-                        决策建议
-                      </h3>
-                      <ul className="space-y-2">
-                        {summaryData.suggestions.map((suggestion, idx) => (
-                          <li key={idx} className="flex items-start gap-2 text-gray-300">
-                            <span className="text-purple-400 font-bold">{idx + 1}.</span>
-                            {suggestion}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                  <div className="prose prose-sm md:prose-base prose-invert max-w-none">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        h1: ({node, children, ...props}: any) => (
+                          <h2 className="text-xl font-bold mt-6 mb-3 flex items-center gap-2" {...props}>
+                            <span className="w-2 h-2 bg-blue-500 rounded-full"></span>
+                            {children}
+                          </h2>
+                        ),
+                        h2: ({node, children, ...props}: any) => (
+                          <h3 className="text-lg font-semibold mt-4 mb-2" {...props}>{children}</h3>
+                        ),
+                        ul: ({node, children, ...props}: any) => (
+                          <ul className="space-y-1 list-disc list-inside text-gray-300" {...props}>{children}</ul>
+                        ),
+                        ol: ({node, children, ...props}: any) => (
+                          <ol className="space-y-1 list-decimal list-inside text-gray-300" {...props}>{children}</ol>
+                        ),
+                        blockquote: ({node, children, ...props}: any) => (
+                          <blockquote className="border-l-4 border-gray-500 pl-4 italic text-gray-400" {...props}>{children}</blockquote>
+                        ),
+                        strong: ({node, children, ...props}: any) => (
+                          <strong className="text-white font-semibold" {...props}>{children}</strong>
+                        ),
+                        hr: () => (
+                          <hr className="border-gray-700 my-4" />
+                        )
+                      }}
+                    >
+                      {summaryData.rawMarkdown}
+                    </ReactMarkdown>
                   </div>
                 ) : null}
               </div>
@@ -997,7 +1071,7 @@ function App() {
                   onClick={() => {
                     // Copy to clipboard
                     if (summaryData) {
-                      const text = `问题: ${question}\n\n共识点:\n${summaryData.consensus.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n冲突点:\n${summaryData.conflicts.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n决策建议:\n${summaryData.suggestions.map((s, i) => `${i + 1}. ${s}`).join('\n')}`
+                      const text = `问题: ${question}\n\n${summaryData.rawMarkdown}`
                       navigator.clipboard.writeText(text)
                       alert('已复制到剪贴板')
                     }
