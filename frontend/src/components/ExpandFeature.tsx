@@ -41,60 +41,53 @@ export const ExpandFeature: React.FC<ExpandFeatureProps> = ({
     // 实际应用中，这里应该调用 API 获取模型列表
     const mockModels: SelectableModel[] = [
       {
-        id: 'gpt-4',
-        name: 'GPT-4',
+        id: 'gpt-5.4',
+        name: 'GPT-5.4',
         vendor: 'OpenAI',
         status: 'healthy',
-        description: '最强大的 GPT 模型，适合复杂推理任务'
+        description: 'GPT-5.4 代理模型'
       },
       {
-        id: 'gpt-4-turbo',
-        name: 'GPT-4 Turbo',
-        vendor: 'OpenAI',
-        status: 'healthy',
-        description: '更快的 GPT-4 版本'
-      },
-      {
-        id: 'claude-3-opus',
-        name: 'Claude 3 Opus',
+        id: 'claude-opus-4-6',
+        name: 'Claude Opus 4.6',
         vendor: 'Anthropic',
         status: 'healthy',
         description: '最强大的 Claude 模型'
       },
       {
-        id: 'claude-3-sonnet',
-        name: 'Claude 3 Sonnet',
+        id: 'claude-opus-4-6-thinking',
+        name: 'Claude Opus 4.6 Thinking',
+        vendor: 'Anthropic',
+        status: 'healthy',
+        description: '带思考过程的 Claude 模型'
+      },
+      {
+        id: 'claude-sonnet-4-6',
+        name: 'Claude Sonnet 4.6',
         vendor: 'Anthropic',
         status: 'healthy',
         description: '平衡性能与成本'
       },
       {
-        id: 'gemini-pro',
-        name: 'Gemini Pro',
-        vendor: 'Google',
-        status: 'degraded',
-        description: '当前响应较慢，但仍可用'
-      },
-      {
-        id: 'gemini-ultra',
-        name: 'Gemini Ultra',
-        vendor: 'Google',
+        id: 'glm-4-flash',
+        name: 'GLM-4-Flash',
+        vendor: '智谱AI',
         status: 'healthy',
-        description: 'Google 最强大的模型'
+        description: '智谱AI 高速模型'
       },
       {
-        id: 'llama-3',
-        name: 'Llama 3',
-        vendor: 'Meta',
+        id: 'MiniMax-M2.5-highspeed',
+        name: 'MiniMax M2.5',
+        vendor: 'MiniMax',
         status: 'healthy',
-        description: '开源大语言模型'
+        description: 'MiniMax 高速模型'
       },
       {
-        id: 'mistral-large',
-        name: 'Mistral Large',
-        vendor: 'Mistral',
-        status: 'unavailable',
-        description: '暂时不可用，维护中'
+        id: 'kimi-k2-thinking',
+        name: 'Kimi K2 Thinking',
+        vendor: 'Kimi',
+        status: 'healthy',
+        description: 'Kimi 思考模型'
       }
     ];
 

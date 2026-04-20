@@ -85,9 +85,10 @@ class MiniMaxAdapter(IModelAdapter):
                             try:
                                 chunk_data = json.loads(line)
 
-                                # 提取内容
-                                if "choices" in chunk_data and len(chunk_data["choices"]) > 0:
-                                    choice = chunk_data["choices"][0]
+                                # 提取内容（MiniMax 某些行 choices 为 null）
+                                choices = chunk_data.get("choices")
+                                if choices and len(choices) > 0:
+                                    choice = choices[0]
                                     delta = choice.get("delta", {})
                                     content = delta.get("content", "")
 

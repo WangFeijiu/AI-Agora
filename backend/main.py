@@ -2,11 +2,16 @@
 AI 决策与辩论协作系统 - FastAPI 主应用
 """
 import os
+import sys
 import time
 import asyncio
 from typing import Dict, List, Optional
 from contextlib import asynccontextmanager
 from dotenv import load_dotenv
+
+# Windows 终端 UTF-8 编码修复
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # 加载 .env 文件
 load_dotenv()
@@ -91,13 +96,13 @@ async def lifespan(app: FastAPI):
         print("已注册 Google Gemini-3-Flash-Preview")
 
     if os.getenv("GLM_API_KEY"):
-        scaler.register_adapter("glm-5.1", GLMAdapter(ModelConfig(
-            model_id="glm-5.1",
+        scaler.register_adapter("glm-4-flash", GLMAdapter(ModelConfig(
+            model_id="glm-4-flash",
             provider=ModelProvider.GLM,
             api_key=os.getenv("GLM_API_KEY"),
             api_endpoint="https://open.bigmodel.cn/api/paas/v4"
         )))
-        print("已注册 GLM-5.1")
+        print("已注册 GLM-4-Flash")
 
     if os.getenv("MINIMAX_API_KEY"):
         scaler.register_adapter("MiniMax-M2.5-highspeed", MiniMaxAdapter(ModelConfig(
@@ -116,6 +121,41 @@ async def lifespan(app: FastAPI):
             api_endpoint="https://api.kimi.com/coding"
         )))
         print("已注册 Kimi K2 Thinking")
+
+    if os.getenv("CLAUDE_OPUS_47_API_KEY"):
+        # 代理使用 OpenAI 兼容格式
+        scaler.register_adapter("claude-opus-4-6", OpenAIAdapter(ModelConfig(
+            model_id="claude-opus-4-6",
+            provider=ModelProvider.OPENAI,
+            api_key=os.getenv("CLAUDE_OPUS_47_API_KEY"),
+            api_endpoint="https://cc.580ai.net/v1"
+        )))
+        print("已注册 Claude Opus 4.6 (proxy)")
+
+        scaler.register_adapter("claude-opus-4-6-thinking", OpenAIAdapter(ModelConfig(
+            model_id="claude-opus-4-6-thinking",
+            provider=ModelProvider.OPENAI,
+            api_key=os.getenv("CLAUDE_OPUS_47_API_KEY"),
+            api_endpoint="https://cc.580ai.net/v1"
+        )))
+        print("已注册 Claude Opus 4.6 Thinking (proxy)")
+
+        scaler.register_adapter("claude-sonnet-4-6", OpenAIAdapter(ModelConfig(
+            model_id="claude-sonnet-4-6",
+            provider=ModelProvider.OPENAI,
+            api_key=os.getenv("CLAUDE_OPUS_47_API_KEY"),
+            api_endpoint="https://cc.580ai.net/v1"
+        )))
+        print("已注册 Claude Sonnet 4.6 (proxy)")
+
+    if os.getenv("GPT_54_API_KEY"):
+        scaler.register_adapter("gpt-5.4", OpenAIAdapter(ModelConfig(
+            model_id="gpt-5.4",
+            provider=ModelProvider.OPENAI,
+            api_key=os.getenv("GPT_54_API_KEY"),
+            api_endpoint="https://cc.580ai.net/v1"
+        )))
+        print("已注册 GPT-5.4 (proxy)")
 
     print("系统启动完成\n")
 
@@ -928,10 +968,10 @@ async def list_models():
             "available": True
         })
 
-    if "glm-5.1" in scaler.adapters:
+    if "glm-4-flash" in scaler.adapters:
         models.append({
-            "id": "glm-5.1",
-            "name": "GLM-5.1",
+            "id": "glm-4-flash",
+            "name": "GLM-4-Flash",
             "provider": "智谱AI",
             "available": True
         })
@@ -949,6 +989,38 @@ async def list_models():
             "id": "kimi-k2-thinking",
             "name": "Kimi K2 Thinking",
             "provider": "Kimi",
+            "available": True
+        })
+
+    if "claude-opus-4-6" in scaler.adapters:
+        models.append({
+            "id": "claude-opus-4-6",
+            "name": "Claude Opus 4.6",
+            "provider": "Anthropic (proxy)",
+            "available": True
+        })
+
+    if "claude-opus-4-6-thinking" in scaler.adapters:
+        models.append({
+            "id": "claude-opus-4-6-thinking",
+            "name": "Claude Opus 4.6 Thinking",
+            "provider": "Anthropic (proxy)",
+            "available": True
+        })
+
+    if "claude-sonnet-4-6" in scaler.adapters:
+        models.append({
+            "id": "claude-sonnet-4-6",
+            "name": "Claude Sonnet 4.6",
+            "provider": "Anthropic (proxy)",
+            "available": True
+        })
+
+    if "gpt-5.4" in scaler.adapters:
+        models.append({
+            "id": "gpt-5.4",
+            "name": "GPT-5.4",
+            "provider": "OpenAI (proxy)",
             "available": True
         })
 

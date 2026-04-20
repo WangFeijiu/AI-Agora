@@ -26,7 +26,7 @@ interface SummaryData {
 function App() {
   const [question, setQuestion] = useState('')
   const [sessionId, setSessionId] = useState<string | null>(null)
-  const [selectedModels, setSelectedModels] = useState<string[]>(['glm-5.1'])
+  const [selectedModels, setSelectedModels] = useState<string[]>(['glm-4-flash'])
   const [modelResponses, setModelResponses] = useState<Record<string, ModelResponse>>({})
   const [modelErrors, setModelErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
@@ -54,12 +54,13 @@ function App() {
   const [showAdminPanel, setShowAdminPanel] = useState(false)
 
   const availableModels = [
-    { id: 'glm-5.1', name: 'GLM-5.1', provider: '智谱AI' },
+    { id: 'glm-4-flash', name: 'GLM-4-Flash', provider: '智谱AI' },
     { id: 'MiniMax-M2.5-highspeed', name: 'MiniMax M2.5', provider: 'MiniMax' },
     { id: 'kimi-k2-thinking', name: 'Kimi K2 Thinking', provider: 'Kimi' },
-    { id: 'gpt-4', name: 'GPT-4', provider: 'OpenAI' },
-    { id: 'claude-3-opus', name: 'Claude 3 Opus', provider: 'Anthropic' },
-    { id: 'gemini-3-flash-preview', name: 'Gemini 3 Flash', provider: 'Google' }
+    { id: 'claude-opus-4-6', name: 'Claude Opus 4.6', provider: 'Anthropic' },
+    { id: 'claude-opus-4-6-thinking', name: 'Claude Opus 4.6 Thinking', provider: 'Anthropic' },
+    { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', provider: 'Anthropic' },
+    { id: 'gpt-5.4', name: 'GPT-5.4', provider: 'OpenAI' }
   ]
 
   const toggleModel = (modelId: string) => {
@@ -163,12 +164,13 @@ function App() {
 
                 const modelNames = emptyModels.map(id => {
                   const nameMap: Record<string, string> = {
-                    'glm-5.1': 'GLM-5.1',
+                    'glm-4-flash': 'GLM-4-Flash',
                     'kimi-k2-thinking': 'Kimi K2 Thinking',
                     'MiniMax-M2.5-highspeed': 'MiniMax',
-                    'gpt-4': 'GPT-4',
-                    'claude-3-opus': 'Claude-3',
-                    'gemini-3-flash-preview': 'Gemini'
+                    'claude-opus-4-6': 'Claude Opus 4.6',
+                    'claude-opus-4-6-thinking': 'Claude Opus 4.6 Thinking',
+                    'claude-sonnet-4-6': 'Claude Sonnet 4.6',
+                    'gpt-5.4': 'GPT-5.4'
                   }
                   return nameMap[id] || id
                 }).join('、')

@@ -81,7 +81,10 @@ class AnthropicAdapter(IModelAdapter):
                         headers=self.headers,
                         json=payload
                     ) as response:
-                        response.raise_for_status()
+                        # 流式响应需要先读取错误体
+                        if response.status_code >= 400:
+                            await response.aread()
+                            raise Exception(f"HTTP {response.status_code}: {response.text[:500]}")
 
                         token_count = 0
                         full_content = ""
@@ -139,9 +142,6 @@ class AnthropicAdapter(IModelAdapter):
                 if retry_count >= self.config.max_retries:
                     raise TimeoutError(f"Model {self.model_id} timeout after {self.config.max_retries} retries")
                 await asyncio.sleep(2 ** retry_count)
-
-            except httpx.HTTPStatusError as e:
-                raise Exception(f"HTTP error: {e.response.status_code} - {e.response.text}")
 
             except Exception as e:
                 retry_count += 1
