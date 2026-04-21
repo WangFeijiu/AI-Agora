@@ -129,149 +129,73 @@ export const ExportButton: React.FC<ExportButtonProps> = ({
 };
 
 /**
- * 导出为 PDF
- * 注意: 需要安装 jspdf 和 html2canvas
- * npm install jspdf html2canvas
+ * 导出为 PDF（html2canvas 截图方式，完整支持中文）
  */
 const exportToPDF = async (report: any) => {
-  // 动态导入以避免打包体积过大
   const { default: jsPDF } = await import('jspdf');
+  const { default: html2canvas } = await import('html2canvas-pro');
 
-  const doc = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4'
-  });
+  // Build a hidden DOM element with the report content
+  const container = document.createElement('div');
+  container.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;padding:40px;background:#fff;color:#000;font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;font-size:14px;line-height:1.8;';
+  container.innerHTML = buildReportHTML(report);
+  document.body.appendChild(container);
 
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 15;
-  let yPosition = margin;
+  try {
+    const canvas = await html2canvas(container, { scale: 2, useCORS: true, logging: false });
+    const imgData = canvas.toDataURL('image/jpeg', 0.92);
+    const imgWidth = 210; // A4 mm
+    const pageHeight = 297;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
-  // 设置字体（支持中文需要额外配置）
-  doc.setFont('helvetica');
+    let heightLeft = imgHeight;
+    let position = 0;
+    doc.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
 
-  // 标题
-  doc.setFontSize(20);
-  doc.text('AI 决策分析报告', margin, yPosition);
-  yPosition += 10;
-
-  // 元数据
-  doc.setFontSize(10);
-  doc.setTextColor(100);
-  doc.text(`生成时间: ${new Date(report.timestamp).toLocaleString('zh-CN')}`, margin, yPosition);
-  yPosition += 6;
-  doc.text(`会话 ID: ${report.sessionId}`, margin, yPosition);
-  yPosition += 6;
-  doc.text(`参与模型: ${report.models.join(', ')}`, margin, yPosition);
-  yPosition += 12;
-
-  // 问题
-  doc.setFontSize(14);
-  doc.setTextColor(0);
-  doc.text('问题', margin, yPosition);
-  yPosition += 8;
-  doc.setFontSize(10);
-  const questionLines = doc.splitTextToSize(report.question, pageWidth - 2 * margin);
-  doc.text(questionLines, margin, yPosition);
-  yPosition += questionLines.length * 5 + 10;
-
-  // 共识点
-  if (report.consensus && report.consensus.length > 0) {
-    doc.setFontSize(14);
-    doc.setTextColor(0, 128, 0);
-    doc.text('✓ 共识点', margin, yPosition);
-    yPosition += 8;
-
-    report.consensus.forEach((item: any, index: number) => {
-      if (yPosition > pageHeight - margin) {
-        doc.addPage();
-        yPosition = margin;
-      }
-
-      doc.setFontSize(11);
-      doc.setTextColor(0);
-      doc.text(`${index + 1}. ${item.title}`, margin + 5, yPosition);
-      yPosition += 6;
-
-      doc.setFontSize(9);
-      doc.setTextColor(60);
-      const descLines = doc.splitTextToSize(item.description, pageWidth - 2 * margin - 10);
-      doc.text(descLines, margin + 10, yPosition);
-      yPosition += descLines.length * 4 + 6;
-    });
-
-    yPosition += 6;
-  }
-
-  // 冲突点
-  if (report.conflicts && report.conflicts.length > 0) {
-    if (yPosition > pageHeight - margin - 30) {
+    while (heightLeft > 0) {
+      position -= pageHeight;
       doc.addPage();
-      yPosition = margin;
+      doc.addImage(imgData, 'JPEG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
     }
 
-    doc.setFontSize(14);
-    doc.setTextColor(220, 38, 38);
-    doc.text('⚠ 冲突点', margin, yPosition);
-    yPosition += 8;
-
-    report.conflicts.forEach((item: any, index: number) => {
-      if (yPosition > pageHeight - margin - 20) {
-        doc.addPage();
-        yPosition = margin;
-      }
-
-      doc.setFontSize(11);
-      doc.setTextColor(0);
-      doc.text(`${index + 1}. ${item.title}`, margin + 5, yPosition);
-      yPosition += 6;
-
-      doc.setFontSize(9);
-      doc.setTextColor(60);
-      const descLines = doc.splitTextToSize(item.description, pageWidth - 2 * margin - 10);
-      doc.text(descLines, margin + 10, yPosition);
-      yPosition += descLines.length * 4 + 6;
-    });
-
-    yPosition += 6;
+    doc.save(`analysis-report-${report.sessionId?.slice(0, 8) || 'export'}-${Date.now()}.pdf`);
+  } finally {
+    document.body.removeChild(container);
   }
-
-  // 推荐方案
-  if (report.recommendations && report.recommendations.length > 0) {
-    if (yPosition > pageHeight - margin - 30) {
-      doc.addPage();
-      yPosition = margin;
-    }
-
-    doc.setFontSize(14);
-    doc.setTextColor(37, 99, 235);
-    doc.text('💡 推荐方案', margin, yPosition);
-    yPosition += 8;
-
-    report.recommendations.forEach((item: any, index: number) => {
-      if (yPosition > pageHeight - margin - 20) {
-        doc.addPage();
-        yPosition = margin;
-      }
-
-      doc.setFontSize(11);
-      doc.setTextColor(0);
-      doc.text(`${index + 1}. ${item.title}`, margin + 5, yPosition);
-      yPosition += 6;
-
-      doc.setFontSize(9);
-      doc.setTextColor(60);
-      const descLines = doc.splitTextToSize(item.description, pageWidth - 2 * margin - 10);
-      doc.text(descLines, margin + 10, yPosition);
-      yPosition += descLines.length * 4 + 6;
-    });
-  }
-
-  // 保存文件
-  const filename = `analysis-report-${report.sessionId.slice(0, 8)}-${Date.now()}.pdf`;
-  doc.save(filename);
 };
+
+function buildReportHTML(report: any): string {
+  const ts = report.timestamp ? new Date(report.timestamp).toLocaleString('zh-CN') : new Date().toLocaleString('zh-CN');
+  let html = `<div style="border-bottom:2px solid #2563eb;padding-bottom:12px;margin-bottom:20px;">`;
+  html += `<h1 style="font-size:22px;margin:0 0 8px 0;color:#1e293b;">AI 决策分析报告</h1>`;
+  html += `<p style="margin:0;color:#64748b;font-size:12px;">生成时间: ${ts} &nbsp;|&nbsp; 会话 ID: ${report.sessionId || '-'} &nbsp;|&nbsp; 参与模型: ${(report.models || []).join(', ')}</p>`;
+  html += `</div>`;
+  html += `<h2 style="font-size:16px;color:#1e293b;border-left:4px solid #2563eb;padding-left:8px;">问题</h2>`;
+  html += `<p style="background:#f8fafc;padding:12px;border-radius:6px;">${report.question || ''}</p>`;
+
+  if (report.consensus?.length) {
+    html += `<h2 style="font-size:16px;color:#16a34a;border-left:4px solid #16a34a;padding-left:8px;margin-top:20px;">共识点</h2>`;
+    report.consensus.forEach((item: any, i: number) => {
+      html += `<p style="margin:4px 0;"><strong>${i + 1}. ${item.title}</strong> — ${item.description}</p>`;
+    });
+  }
+  if (report.conflicts?.length) {
+    html += `<h2 style="font-size:16px;color:#dc2626;border-left:4px solid #dc2626;padding-left:8px;margin-top:20px;">冲突点</h2>`;
+    report.conflicts.forEach((item: any, i: number) => {
+      html += `<p style="margin:4px 0;"><strong>${i + 1}. ${item.title}</strong> — ${item.description}</p>`;
+    });
+  }
+  if (report.recommendations?.length) {
+    html += `<h2 style="font-size:16px;color:#2563eb;border-left:4px solid #2563eb;padding-left:8px;margin-top:20px;">推荐方案</h2>`;
+    report.recommendations.forEach((item: any, i: number) => {
+      html += `<p style="margin:4px 0;"><strong>${i + 1}. ${item.title}</strong> — ${item.description}</p>`;
+    });
+  }
+  return html;
+}
 
 /**
  * 导出为 Markdown
