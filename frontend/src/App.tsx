@@ -1,8 +1,37 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useAppState } from './hooks/useAppState'
 import { ResponseGrid } from './components/ResponseGrid'
 import { DebateSection } from './components/DebateSection'
 import { SummaryDrawer } from './components/SummaryDrawer'
+import { ModelConfigPanel } from './admin/ModelConfigPanel'
+import { PromptEditor } from './admin/PromptEditor'
+import { RoutingConfig } from './admin/RoutingConfig'
+
+function AdminPanel({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<'models' | 'templates' | 'routing'>('models')
+  const tabs = [
+    { key: 'models' as const, label: '模型管理' },
+    { key: 'templates' as const, label: 'Prompt 模板' },
+    { key: 'routing' as const, label: '路由策略' },
+  ]
+  return (
+    <Modal onClose={onClose} title="管理后台" subtitle="配置模型、模板和路由策略" wide>
+      <div className="flex gap-1 mb-4 border-b border-gray-700 pb-2">
+        {tabs.map(t => (
+          <button key={t.key} onClick={() => setTab(t.key)}
+            className={`px-4 py-2 rounded-t-lg text-sm transition-colors ${tab === t.key ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="overflow-y-auto flex-1">
+        {tab === 'models' && <ModelConfigPanel />}
+        {tab === 'templates' && <PromptEditor />}
+        {tab === 'routing' && <RoutingConfig />}
+      </div>
+    </Modal>
+  )
+}
 
 function Modal({ children, onClose, title, subtitle, wide }: {
   children: React.ReactNode; onClose: () => void; title: string; subtitle?: string; wide?: boolean
@@ -110,32 +139,7 @@ function App() {
         )}
 
         {/* Admin Modal */}
-        {s.showAdminPanel && (
-          <Modal onClose={() => s.setShowAdminPanel(false)} title="管理后台" subtitle="配置 API Keys 和系统设置" wide>
-            <div className="flex gap-2 mb-6 border-b border-gray-700 pb-2">
-              <button className="px-4 py-2 bg-blue-600 rounded-lg text-sm">API Keys</button>
-              <button className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm">Prompt 模板</button>
-              <button className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm">路由策略</button>
-            </div>
-            <div className="space-y-4 overflow-y-auto flex-1">
-              <div className="rounded-lg p-4">
-                <h3 className="font-semibold mb-3">已配置的 API Keys</h3>
-                <div className="space-y-3">
-                  {s.AVAILABLE_MODELS.map(model => (
-                    <div key={model.id} className="flex items-center justify-between bg-gray-900/50 rounded-lg p-3">
-                      <div><div className="font-medium">{model.name}</div><div className="text-xs text-gray-500">{model.provider}</div></div>
-                      <span className="px-2 py-1 bg-green-900/50 text-green-400 rounded text-xs">已配置</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="bg-yellow-900/20 border border-yellow-700 rounded-lg p-4">
-                <h3 className="font-semibold text-yellow-400 mb-2">安全提示</h3>
-                <p className="text-sm text-gray-400">API Keys 已加密存储在 .env 文件中。请勿将包含真实 API Keys 的 .env 文件提交到版本控制系统。</p>
-              </div>
-            </div>
-          </Modal>
-        )}
+        {s.showAdminPanel && <AdminPanel onClose={() => s.setShowAdminPanel(false)} />}
 
         {/* Model Selector Modal */}
         {s.showModelSelector && (
