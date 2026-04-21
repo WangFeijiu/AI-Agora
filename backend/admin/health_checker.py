@@ -2,18 +2,19 @@
 模型可用性健康检查器
 定期检测模型 API 的健康状态和响应延迟
 """
-from typing import Dict, Optional, List, Protocol, AsyncIterator
-from datetime import datetime, timedelta
+from typing import Dict, List, Optional, Protocol, AsyncIterator, Any
+from datetime import datetime
 import asyncio
 import time
 from enum import Enum
 
 
-# 定义简单的适配器协议（避免循环依赖）
 class IModelAdapter(Protocol):
-    """模型适配器协议"""
-    async def generate_stream(self, prompt: str) -> AsyncIterator[str]:
-        """生成流式响应"""
+    """模型适配器协议 — 匹配 adapters.base.IModelAdapter"""
+    model_id: str
+    async def stream_generate(
+        self, messages: List[Dict[str, str]], context: Optional[Dict[str, Any]] = None
+    ) -> AsyncIterator[Any]:
         ...
 
 
@@ -104,15 +105,9 @@ class HealthChecker:
         start_time = time.time()
 
         try:
-            # 发送简单的测试请求
-            test_prompt = "Hello"
-            response_chunks = []
-
-            async for chunk in adapter.generate_stream(test_prompt):
-                response_chunks.append(chunk)
-                # 只需要第一个响应即可判断健康
-                if len(response_chunks) >= 1:
-                    break
+            messages = [{"role": "user", "content": "Hello"}]
+            async for chunk in adapter.stream_generate(messages):
+                break
 
             latency_ms = (time.time() - start_time) * 1000
 
@@ -145,7 +140,7 @@ class HealthChecker:
                 error=str(e)
             )
 
-    async def check_all(self) -> Dict[str, HealthCheckResult]:
+    async def check_all(self) -> List[HealthCheckResult]:
         """
         检查所有已注册模型的健康状态
 
@@ -163,7 +158,7 @@ class HealthChecker:
             if isinstance(result, HealthCheckResult):
                 self.results[result.model_id] = result
 
-        return self.results
+        return list(self.results.values())
 
     def get_status(self, model_id: str) -> Optional[HealthCheckResult]:
         """
