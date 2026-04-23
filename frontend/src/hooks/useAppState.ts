@@ -43,6 +43,8 @@ export function useAppState() {
   // Debate state
   const [debateMode, setDebateMode] = useState<'sequential' | 'concurrent'>('sequential')
   const [isDebating, setIsDebating] = useState(false)
+  // 场景选择
+  const [debateScenario, setDebateScenario] = useState<'multi_model' | 'single_model'>('multi_model')
   const [debateRounds, setDebateRounds] = useState<DebateRound[]>([])
   const [debateLoading, setDebateLoading] = useState(false)
   const [debateRebuttalBuffer, setDebateRebuttalBuffer] = useState<Map<string, string>>(new Map())
@@ -59,15 +61,33 @@ export function useAppState() {
   const [showAdminPanel, setShowAdminPanel] = useState(false)
 
   const toggleModel = useCallback((modelId: string) => {
-    setSelectedModels(prev =>
-      prev.includes(modelId) ? prev.filter(id => id !== modelId) : [...prev, modelId]
-    )
-  }, [])
+    setSelectedModels(prev => {
+      // 单模型圆桌模式：只能选择一个
+      if (debateScenario === 'single_model') {
+        if (prev.includes(modelId)) {
+          // 如果点击已选中的，取消选择
+          return []
+        } else {
+          // 如果点击未选中的，直接替换
+          return [modelId]
+        }
+      }
+      // 多模型辩论模式：可以多选
+      return prev.includes(modelId)
+        ? prev.filter(id => id !== modelId)
+        : [...prev, modelId]
+    })
+  }, [debateScenario])
 
   // Debug exposure
   useEffect(() => {
     ;(window as any).debugDebate = { debateRounds, debateRebuttalBuffer, currentDebateRound, isDebating }
   }, [debateRounds, debateRebuttalBuffer, currentDebateRound, isDebating])
+
+  // 切换场景时，清空模型选择
+  useEffect(() => {
+    setSelectedModels([])
+  }, [debateScenario])
 
   // ── Submit handler ──────────────────────────────────────────────────
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
@@ -90,11 +110,12 @@ export function useAppState() {
         body: JSON.stringify({ question, modelIds: selectedModels, mode: selectedModels.length > 1 ? 'multi' : 'single' }),
       })
       const data = await res.json()
-      setSessionId(data.sessionId)
+      const sid = data.session_id || data.sessionId
+      setSessionId(sid)
       setLoading(false)
       setStreaming(true)
 
-      const es = new EventSource(`/api/session/${data.sessionId}/stream`)
+      const es = new EventSource(`/api/session/${sid}/stream`)
 
       es.addEventListener('model:stream:chunk', (event) => {
         try {
@@ -153,6 +174,7 @@ export function useAppState() {
   useDebateSSE({
     sessionId: isDebating ? sessionId : null,
     debateMode,
+    debateScenario,
     onRoundStart: (p: DebateRoundStartPayload) => { setCurrentDebateRound(p.roundNumber); setDebateLoading(false) },
     onModelStart: (p) => {
       setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.set(p.rebuttalId, ''); return m })
@@ -195,6 +217,32 @@ export function useAppState() {
     setCurrentDebateRound(0)
   }, [sessionId])
 
+  // 单模型圆桌辩论
+  const startSingleModelDebate = useCallback(async () => {
+    if (!sessionId || selectedModels.length !== 1) return
+    setDebateLoading(true)
+    setIsDebating(true)
+    setDebateRounds([])
+    setDebateRebuttalBuffer(new Map())
+    setCurrentDebateRound(0)
+
+    try {
+      const res = await fetch(`/api/session/${sessionId}/round-table`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modelId: selectedModels[0], maxRounds: 1 }),
+      })
+      if (!res.ok) {
+        const e = await res.json()
+        throw new Error(e.detail || '启动圆桌辩论失败')
+      }
+    } catch (e) {
+      alert(`启动圆桌辩论失败: ${e instanceof Error ? e.message : '未知错误'}`)
+      setIsDebating(false)
+      setDebateLoading(false)
+    }
+  }, [sessionId, selectedModels])
+
   const stopDebate = useCallback(async () => {
     if (!sessionId) return
     try { await fetch(`/api/session/${sessionId}/stop`, { method: 'POST' }) } catch { /* ignore */ }
@@ -233,6 +281,25 @@ export function useAppState() {
     finally { setExpanding(false) }
   }, [sessionId])
 
+  // ── Save history handler ────────────────────────────────────────────
+  const saveToHistory = useCallback(async () => {
+    if (!sessionId) return
+    try {
+      const res = await fetch(`/api/history?session_id=${sessionId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      })
+      const data = await res.json()
+      if (data.success) {
+        alert('已保存到历史记录')
+        return true
+      }
+    } catch (e) {
+      console.error('Failed to save history:', e)
+    }
+    return false
+  }, [sessionId])
+
   // ── Grid helpers ────────────────────────────────────────────────────
   const getGridCols = () => {
     const n = selectedModels.length
@@ -252,10 +319,12 @@ export function useAppState() {
     modelResponses, modelErrors, loading, streaming, hasEmptyOutputs,
     debateMode, setDebateMode, isDebating, debateRounds, debateLoading,
     debateRebuttalBuffer, currentDebateRound,
+    debateScenario, setDebateScenario,
     summaryData, summaryLoading, showSummary, setShowSummary,
     showModelSelector, setShowModelSelector, expanding, showAdminPanel, setShowAdminPanel,
     hasResponses, getGridCols, AVAILABLE_MODELS,
+    sessionId,
     // Handlers
-    handleSubmit, startDebate, stopDebate, generateSummary, expandModels,
+    handleSubmit, startDebate, startSingleModelDebate, stopDebate, generateSummary, expandModels, saveToHistory,
   }
 }

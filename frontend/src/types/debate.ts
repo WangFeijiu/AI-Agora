@@ -54,6 +54,10 @@ export interface DebateModelStartPayload {
   targetModelId: string | null;
   roundNumber?: number;
   timestamp: string;
+  // 圆桌辩论专用字段
+  role?: string;
+  color?: string;
+  icon?: string;
 }
 
 /**
@@ -106,6 +110,14 @@ export interface DebateErrorPayload {
  * 辩论请求的数据结构
  */
 export interface DebateRequest {
-  mode?: "sequential" | "concurrent";
+  mode?: "sequential" | "concurrent" | "round_table";
+  maxRounds?: number;
+}
+
+/**
+ * 圆桌辩论请求的数据结构
+ */
+export interface RoundTableRequest {
+  modelId: string;
   maxRounds?: number;
 }

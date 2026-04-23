@@ -8,8 +8,19 @@ interface Props {
   selectedModels: string[]
   responses: Record<string, ModelResponse>
   errors: Record<string, string>
-  gridCols: string
 }
+
+// 模型主题色
+const MODEL_COLORS = [
+  'from-blue-500 to-blue-600',
+  'from-green-500 to-green-600',
+  'from-purple-500 to-purple-600',
+  'from-orange-500 to-orange-600',
+  'from-pink-500 to-pink-600',
+  'from-cyan-500 to-cyan-600',
+  'from-yellow-500 to-yellow-600',
+  'from-red-500 to-red-600',
+]
 
 const markdownComponents = {
   code: ({ inline, className, children, ...props }: any) => inline
@@ -18,40 +29,111 @@ const markdownComponents = {
   table: ({ children, ...props }: any) => <div className="overflow-x-auto"><table {...props}>{children}</table></div>,
 }
 
-export const ResponseGrid: React.FC<Props> = ({ models, selectedModels, responses, errors, gridCols }) => (
-  <div className={`grid ${gridCols} gap-6 lg:gap-8`} style={{ gridAutoRows: '1fr' }}>
-    {selectedModels.map(modelId => {
-      const model = models.find(m => m.id === modelId)
-      const r = responses[modelId]
-      if (!model || !r) return null
-      return (
-        <div key={modelId} className="bg-gray-800 rounded-lg border-2 border-gray-700 overflow-hidden flex flex-col h-full">
-          <div className="px-4 py-3 border-b border-gray-700">
-            <div className="flex items-center justify-between">
-              <div><h3 className="font-semibold text-lg">{model.name}</h3><p className="text-xs text-gray-400">{model.provider}</p></div>
-              {r.streaming && <span className="text-xs text-blue-400 animate-pulse">生成中...</span>}
-              {r.completed && !r.streaming && <span className="text-xs text-green-400">✓ 完成</span>}
+export const ResponseGrid: React.FC<Props> = ({ models, selectedModels, responses, errors }) => {
+  // 响应式列数：卡片最小宽度 420px
+  const cols = selectedModels.length <= 2 ? selectedModels.length : selectedModels.length <= 4 ? 2 : 3
+
+  return (
+    <div className="mt-8">
+      {/* 标题 */}
+      <div className="flex items-center gap-3 mb-6">
+        <h2 className="text-xl font-semibold text-gray-100">模型回答</h2>
+        <span className="px-2 py-0.5 bg-gray-700 rounded text-sm text-gray-400">{selectedModels.length} 个模型</span>
+      </div>
+
+      {/* 响应式网格：卡片最小420px，自动换行 */}
+      <div className="flex flex-wrap -mx-4">
+        {selectedModels.map((modelId, idx) => {
+          const model = models.find(m => m.id === modelId)
+          const r = responses[modelId]
+          if (!model) return null
+
+          const colorClass = MODEL_COLORS[idx % MODEL_COLORS.length]
+          const borderColor = colorClass.replace('from-', 'border-').replace(' to-', '-')
+
+          return (
+            <div
+              key={modelId}
+              className="w-full px-4 mb-6"
+              style={{ minWidth: '420px', flex: `${cols > 1 ? 1 : 'none'}` }}
+            >
+              <div className={`bg-gray-800 rounded-xl border-2 ${borderColor} overflow-hidden h-full`}>
+                {/* 头部 */}
+                <div className={`px-5 py-4 bg-gradient-to-r ${colorClass}`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
+                        <span className="text-xl">🤖</span>
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-white text-lg">{model.name}</h3>
+                        <p className="text-white/70 text-sm">{model.provider}</p>
+                      </div>
+                    </div>
+                    <div>
+                      {r?.streaming && (
+                        <span className="px-3 py-1 bg-white/20 rounded-full text-sm text-white animate-pulse">
+                          生成中...
+                        </span>
+                      )}
+                      {r?.completed && !r?.streaming && (
+                        <span className="px-3 py-1 bg-green-500/80 rounded-full text-sm text-white">
+                          ✓ 完成
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 内容区 */}
+                <div className="p-5 min-h-[200px] max-h-[500px] overflow-y-auto scrollbar-thin scrollbar-thumb-gray-600 scrollbar-track-gray-800">
+                  {r?.content ? (
+                    <div className="prose prose-invert prose-sm max-w-none text-gray-200 leading-relaxed">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{r.content}</ReactMarkdown>
+                    </div>
+                  ) : errors[modelId] ? (
+                    <div className="bg-red-900/30 border border-red-700 rounded-lg p-4">
+                      <div className="flex items-start gap-3">
+                        <span className="text-2xl">⚠️</span>
+                        <div>
+                          <p className="font-medium text-red-400">生成失败</p>
+                          <p className="text-red-300/80 text-sm mt-1">{errors[modelId]}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : r?.completed ? (
+                    <div className="bg-gray-700/50 rounded-lg p-4 text-center">
+                      <p className="text-gray-500">该模型未生成任何内容</p>
+                      <p className="text-gray-600 text-sm mt-1">可能原因：Token已耗尽或API配置错误</p>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center h-full">
+                      <div className="text-center">
+                        <div className="w-12 h-12 mx-auto mb-3 rounded-full border-4 border-gray-700 border-t-blue-500 animate-spin" />
+                        <p className="text-gray-500">等待回答...</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 底部 */}
+                {r?.content && (
+                  <div className="px-5 py-3 bg-gray-750 border-t border-gray-700 flex items-center justify-between text-sm text-gray-500">
+                    <span>{r.content.length} 字符</span>
+                    <button
+                      onClick={() => navigator.clipboard.writeText(r.content)}
+                      className="px-3 py-1 hover:bg-gray-700 rounded transition-colors"
+                      title="复制内容"
+                    >
+                      📋 复制
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-          <div className="flex-1 p-4 overflow-y-auto scrollbar-thin scrollbar-thumb-gray-600 scrollbar-track-gray-800">
-            {r.content ? (
-              <div className="prose prose-sm md:prose-base prose-invert max-w-none text-sm md:text-base">
-                <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{r.content}</ReactMarkdown>
-              </div>
-            ) : errors[modelId] ? (
-              <div className="text-red-400 text-sm">
-                <span className="text-red-500 text-lg mr-2">⚠️</span>
-                <span><strong>生成失败</strong><br /><span className="text-red-300 text-xs">{errors[modelId]}</span></span>
-              </div>
-            ) : r.completed ? (
-              <div className="text-gray-500 text-sm italic">该模型未生成任何内容。<br /><span className="text-xs text-gray-600">可能原因：Token已耗尽或API配置错误</span></div>
-            ) : <div className="text-gray-500 text-sm italic">等待回答...</div>}
-          </div>
-          <div className="px-4 py-2 border-t border-gray-700 text-xs text-gray-500">
-            {r.content && <span>{r.content.length} 字符</span>}
-          </div>
-        </div>
-      )
-    })}
-  </div>
-)
+          )
+        })}
+      </div>
+    </div>
+  )
+}

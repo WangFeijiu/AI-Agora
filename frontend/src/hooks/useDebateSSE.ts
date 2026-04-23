@@ -17,6 +17,7 @@ import {
 interface UseDebateSSEProps {
   sessionId: string | null;
   debateMode?: 'sequential' | 'concurrent';
+  debateScenario?: 'multi_model' | 'single_model';
   onRoundStart?: (payload: DebateRoundStartPayload) => void;
   onModelStart?: (payload: DebateModelStartPayload) => void;
   onModelChunk?: (payload: DebateModelChunkPayload) => void;
@@ -29,6 +30,7 @@ interface UseDebateSSEProps {
 export function useDebateSSE({
   sessionId,
   debateMode = 'sequential',
+  debateScenario = 'multi_model',
   onRoundStart,
   onModelStart,
   onModelChunk,
@@ -74,6 +76,7 @@ export function useDebateSSE({
     console.log(`[useDebateSSE] ========== STARTING DEBATE SSE ==========`);
     console.log(`[useDebateSSE] Session ID: ${sessionId}`);
     console.log(`[useDebateSSE] Debate Mode: ${debateMode}`);
+    console.log(`[useDebateSSE] Debate Scenario: ${debateScenario}`);
 
     // 清理之前的连接
     if (eventSourceRef.current) {
@@ -82,9 +85,12 @@ export function useDebateSSE({
     }
 
     // 创建新的 EventSource 连接
-    // 使用绝对 URL 指向后端
+    // 根据场景选择正确的端点
     const backendUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-    const url = `${backendUrl}/api/session/${sessionId}/debate?mode=${debateMode}`;
+    const endpoint = debateScenario === 'single_model' ? 'round-table' : 'debate';
+    const url = debateScenario === 'single_model'
+      ? `${backendUrl}/api/session/${sessionId}/${endpoint}`
+      : `${backendUrl}/api/session/${sessionId}/${endpoint}?mode=${debateMode}`;
     console.log(`[useDebateSSE] Creating EventSource with URL: ${url}`);
 
     const eventSource = new EventSource(url, { withCredentials: false });
@@ -215,7 +221,7 @@ export function useDebateSSE({
       console.log('[Debate SSE] Cleaning up connection');
       eventSource.close();
     };
-  }, [sessionId, debateMode]); // 仅依赖 sessionId 和 debateMode，避免回调函数导致重连
+  }, [sessionId, debateMode, debateScenario]); // 仅依赖 sessionId、debateMode 和 debateScenario
 
   // 返回关闭方法
   const close = () => {

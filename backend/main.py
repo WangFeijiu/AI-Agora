@@ -25,6 +25,8 @@ from backend.adapters import (
     MiniMaxAdapter, KimiAdapter, ModelConfig, ModelProvider,
 )
 from backend.services import SessionService, StreamingService, DebateService, SummaryService, AdminService
+from backend.services.round_table import round_table_service
+from backend.services.history import history_service
 from backend.security import InputFilter
 from backend.types.debate import Rebuttal, DebateRound as DebateRoundType
 
@@ -72,6 +74,11 @@ class CreateSessionRequest(BaseModel):
 
 class ExpandRequest(BaseModel):
     modelIds: List[str]
+
+
+class RoundTableRequest(BaseModel):
+    modelId: str
+    maxRounds: int = 1
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -163,6 +170,7 @@ async def lifespan(app: FastAPI):
     app.state.debate_svc = DebateService()
     app.state.summary_svc = SummaryService()
     app.state.admin_svc = admin_svc
+    app.state.round_table_svc = round_table_service
     print("系统启动完成\n")
     yield
     print("\n关闭系统...")
@@ -298,6 +306,96 @@ async def start_debate(session_id: str, mode: str = "sequential", request: Reque
                                       "X-Accel-Buffering": "no"})
 
 
+@app.post("/api/session/{session_id}/round-table")
+async def start_round_table_debate(session_id: str, req: RoundTableRequest, request: Request):
+    """圆桌辩论：单个模型扮演多个角色"""
+    svc: SessionService = request.app.state.session_svc
+    round_table_svc = request.app.state.round_table_svc
+    ctx = svc.get_session(session_id)
+    if not ctx:
+        raise HTTPException(404, "Session not found")
+
+    # 验证模型是否存在
+    if req.modelId not in svc.scaler.adapters:
+        raise HTTPException(400, f"模型 {req.modelId} 未配置")
+
+    adapter = svc.scaler.adapters[req.modelId]
+    ctx.metadata["debateMode"] = "round_table"
+    ctx.metadata["debateRounds"] = []
+    ctx.metadata["_seen"] = set()
+
+    async def generate():
+        try:
+            async for event in round_table_svc.start_round_table_debate(
+                session_id=session_id,
+                question=ctx.question,
+                adapter=adapter,
+                model_id=req.modelId,
+                model_outputs=ctx.model_outputs or {},
+                max_rounds=req.maxRounds
+            ):
+                # 格式化事件为 SSE
+                etype = event.get("event", "")
+                if etype == "debate:mode":
+                    yield _sse("debate:mode", {"mode": "round_table", "timestamp": event.get("timestamp")})
+                elif etype == "debate:round:start":
+                    yield _sse("debate:round:start", {
+                        "roundNumber": event.get("round"),
+                        "totalRounds": event.get("total_rounds"),
+                        "timestamp": event.get("timestamp")
+                    })
+                elif etype == "model:stream:chunk":
+                    rid = event.get("role_id", "")
+                    parts = []
+                    seen = ctx.metadata.setdefault("_seen_rt", set())
+                    if rid not in seen:
+                        seen.add(rid)
+                        parts.append(_sse("debate:model:start", {
+                            "rebuttalId": rid,
+                            "modelId": event.get("model_id"),
+                            "role": event.get("role"),
+                            "color": event.get("color"),
+                            "icon": event.get("icon"),
+                            "roundNumber": event.get("round", 1),
+                            "timestamp": event.get("timestamp")
+                        }))
+                    parts.append(_sse("debate:model:chunk", {
+                        "rebuttalId": rid,
+                        "modelId": event.get("model_id"),
+                        "chunk": event.get("data", {}).get("chunk", ""),
+                        "timestamp": event.get("timestamp")
+                    }))
+                    yield "".join(parts)
+                elif etype == "model:stream:end":
+                    yield _sse("debate:model:end", {
+                        "rebuttalId": event.get("role_id"),
+                        "modelId": event.get("model_id"),
+                        "role": event.get("role"),
+                        "roundNumber": event.get("round", 1),
+                        "content": event.get("content", ""),
+                        "timestamp": event.get("timestamp")
+                    })
+                elif etype == "debate:round:end":
+                    yield _sse("debate:round:end", {
+                        "roundNumber": event.get("round"),
+                        "timestamp": event.get("timestamp")
+                    })
+                elif etype == "model:stream:error":
+                    yield _sse("debate:error", {
+                        "error": event.get("error"),
+                        "modelId": event.get("model_id"),
+                        "timestamp": event.get("timestamp")
+                    })
+
+            yield _sse("debate:complete", {"totalRounds": req.maxRounds, "timestamp": time.time()})
+        except Exception as e:
+            yield _sse("debate:error", {"error": str(e), "timestamp": time.time()})
+
+    return StreamingResponse(generate(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "Connection": "keep-alive",
+                                      "X-Accel-Buffering": "no"})
+
+
 # ── Summary ──────────────────────────────────────────────────────────────────
 
 @app.post("/api/session/{session_id}/summary")
@@ -409,6 +507,62 @@ async def admin_update_template(template_id: str, req: UpdateTemplateRequest, re
 async def admin_health_check(request: Request):
     admin_svc: AdminService = request.app.state.admin_svc
     return {"checks": await admin_svc.check_all_health()}
+
+
+# ── History ─────────────────────────────────────────────────────────────────
+
+@app.post("/api/history")
+async def save_history(session_id: str, request: Request):
+    """保存辩论历史"""
+    svc: SessionService = request.app.state.session_svc
+    ctx = svc.get_session(session_id)
+
+    if not ctx:
+        raise HTTPException(404, "Session not found")
+
+    history = history_service.save_history(
+        question=ctx.question,
+        model_ids=ctx.active_models,
+        model_outputs=ctx.model_outputs,
+        debate_rounds=ctx.metadata.get("debateRounds"),
+        summary=ctx.metadata.get("summary"),
+        mode=ctx.metadata.get("mode", "multi_model")
+    )
+
+    return {"success": True, "history": history}
+
+
+@app.get("/api/history")
+async def list_histories(
+    limit: int = 20,
+    offset: int = 0,
+    search: str = None
+):
+    """获取历史列表"""
+    result = history_service.list_histories(
+        limit=limit,
+        offset=offset,
+        search=search
+    )
+    return result
+
+
+@app.get("/api/history/{history_id}")
+async def get_history(history_id: str):
+    """获取单条历史记录"""
+    history = history_service.get_history(history_id)
+    if not history:
+        raise HTTPException(404, "History not found")
+    return history
+
+
+@app.delete("/api/history/{history_id}")
+async def delete_history(history_id: str):
+    """删除历史记录"""
+    success = history_service.delete_history(history_id)
+    if not success:
+        raise HTTPException(404, "History not found")
+    return {"success": True}
 
 
 if __name__ == "__main__":

@@ -56,12 +56,24 @@ class DebateRequest:
     """
     辩论请求的数据结构
     """
-    mode: str = "sequential"  # 辩论模式：sequential（顺序）或 concurrent（并发）
+    mode: str = "sequential"  # 辩论模式：sequential（顺序）或 concurrent（并发）或 round_table（圆桌）
     max_rounds: int = 1  # 最大辩论轮次
+    round_table_config: Optional['RoundTableConfig'] = None  # 圆桌辩论配置
 
     def __post_init__(self):
         """验证参数"""
-        if self.mode not in ["sequential", "concurrent"]:
+        if self.mode not in ["sequential", "concurrent", "round_table"]:
             raise ValueError(f"Invalid debate mode: {self.mode}")
         if self.max_rounds < 1:
             raise ValueError(f"max_rounds must be >= 1, got {self.max_rounds}")
+
+
+@dataclass
+class RoundTableConfig:
+    """
+    圆桌辩论配置
+    """
+    model_id: str  # 执行圆桌的模型ID
+    supporter_prompt: str = ""  # 支持者角色提示
+    opponent_prompt: str = ""  # 反对者角色提示
+    moderator_prompt: str = ""  # 主持人角色提示
