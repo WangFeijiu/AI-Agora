@@ -10,6 +10,9 @@ uvicorn>=0.24.0
 # Environment variables
 python-dotenv>=1.0.0
 
+# File upload
+python-multipart>=0.0.6
+
 # Encryption
 cryptography>=41.0.0
 

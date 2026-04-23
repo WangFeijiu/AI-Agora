@@ -18,6 +18,7 @@ interface UseDebateSSEProps {
   sessionId: string | null;
   debateMode?: 'sequential' | 'concurrent';
   debateScenario?: 'multi_model' | 'single_model';
+  strategy?: string;
   onRoundStart?: (payload: DebateRoundStartPayload) => void;
   onModelStart?: (payload: DebateModelStartPayload) => void;
   onModelChunk?: (payload: DebateModelChunkPayload) => void;
@@ -31,6 +32,7 @@ export function useDebateSSE({
   sessionId,
   debateMode = 'sequential',
   debateScenario = 'multi_model',
+  strategy = 'free',
   onRoundStart,
   onModelStart,
   onModelChunk,
@@ -90,7 +92,7 @@ export function useDebateSSE({
     const endpoint = debateScenario === 'single_model' ? 'round-table' : 'debate';
     const url = debateScenario === 'single_model'
       ? `${backendUrl}/api/session/${sessionId}/${endpoint}`
-      : `${backendUrl}/api/session/${sessionId}/${endpoint}?mode=${debateMode}`;
+      : `${backendUrl}/api/session/${sessionId}/${endpoint}?mode=${debateMode}&rounds=1&strategy=${strategy}`;
     console.log(`[useDebateSSE] Creating EventSource with URL: ${url}`);
 
     const eventSource = new EventSource(url, { withCredentials: false });

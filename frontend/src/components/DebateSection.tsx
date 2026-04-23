@@ -5,6 +5,7 @@ import type { Rebuttal, DebateRound } from '../types'
 
 interface Props {
   debateMode: 'sequential' | 'concurrent'
+  debateStrategy: 'free' | 'critical' | 'defensive'
   debateRounds: DebateRound[]
   rebuttalBuffer: Map<string, string>
   isDebating: boolean
@@ -13,8 +14,10 @@ interface Props {
   hasEmptyOutputs: boolean
   availableModels: { id: string; name: string }[]
   onStartDebate: () => void
+  onStartDebateWithRounds: (rounds: number) => void
   onStopDebate: () => void
   onModeChange: (mode: 'sequential' | 'concurrent') => void
+  onStrategyChange: (strategy: 'free' | 'critical' | 'defensive') => void
   modelResponses: Record<string, { content: string; completed: boolean }>
 }
 
@@ -25,13 +28,20 @@ const ROLE_COLORS = {
 }
 
 export const DebateSection: React.FC<Props> = ({
-  debateMode, debateRounds, rebuttalBuffer, isDebating, debateLoading,
+  debateMode, debateStrategy, debateRounds, rebuttalBuffer, isDebating, debateLoading,
   selectedCount, hasEmptyOutputs, availableModels,
-  onStartDebate, onStopDebate, onModeChange, modelResponses,
+  onStartDebate, onStartDebateWithRounds, onStopDebate, onModeChange, onStrategyChange, modelResponses,
 }) => {
   const [showRoundTable, setShowRoundTable] = useState(false)
   const [selectedModelForRT, setSelectedModelForRT] = useState<string>('')
   const [isAnimatingRT, setIsAnimatingRT] = useState(false)
+  const [maxRounds, setMaxRounds] = useState(1)
+
+  const strategyLabels = {
+    free: { label: '自由辩论', desc: '自由发表观点' },
+    critical: { label: '批判审查', desc: '严格寻找谬误' },
+    defensive: { label: '保守辩护', desc: '捍卫自身观点' },
+  }
 
   // 处理圆桌展示动画
   const handleRoundTableDisplay = () => {
@@ -65,12 +75,27 @@ export const DebateSection: React.FC<Props> = ({
           ))}
         </div>
 
-        <div className="flex gap-4 flex-wrap">
+        <div className="flex gap-4 flex-wrap items-center">
           {!isDebating ? (
-            <button onClick={onStartDebate} disabled={debateLoading || selectedCount < 2 || hasEmptyOutputs}
-              className="px-6 py-3 bg-red-600 hover:bg-red-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded-lg font-medium transition-colors">
-              {debateLoading ? '辩论中...' : '开启辩论'}
-            </button>
+            <>
+              <select value={maxRounds} onChange={e => setMaxRounds(Number(e.target.value))}
+                className="px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-sm focus:outline-none focus:border-blue-500">
+                {[1, 2, 3, 4, 5].map(n => (
+                  <option key={n} value={n}>{n} 轮</option>
+                ))}
+              </select>
+              <select value={debateStrategy} onChange={e => onStrategyChange(e.target.value as any)}
+                className="px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-sm focus:outline-none focus:border-blue-500">
+                {Object.entries(strategyLabels).map(([key, val]) => (
+                  <option key={key} value={key}>{val.label} — {val.desc}</option>
+                ))}
+              </select>
+              <button onClick={() => maxRounds > 1 ? onStartDebateWithRounds(maxRounds) : onStartDebate()}
+                disabled={debateLoading || selectedCount < 2 || hasEmptyOutputs}
+                className="px-6 py-3 bg-red-600 hover:bg-red-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded-lg font-medium transition-colors">
+                {debateLoading ? '辩论中...' : maxRounds > 1 ? `开启 ${maxRounds} 轮辩论` : '开启辩论'}
+              </button>
+            </>
           ) : (
             <button onClick={onStopDebate} disabled={debateLoading}
               className="px-6 py-3 bg-gray-600 hover:bg-gray-700 rounded-lg font-medium transition-colors">停止辩论</button>
@@ -206,6 +231,15 @@ export const DebateSection: React.FC<Props> = ({
               </div>
             </div>
           ))}
+          {/* Continue debate button */}
+          {debateRounds.length > 0 && !isDebating && (
+            <div className="flex gap-3 mt-4 pt-4 border-t border-gray-700">
+              <button onClick={() => onStartDebateWithRounds(1)}
+                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm font-medium transition-colors">
+                + 再辩论一轮
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

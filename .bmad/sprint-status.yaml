@@ -1,0 +1,113 @@
+version: "6.0.0"
+project_name: "AI Agora"
+project_level: 2
+current_sprint: 6  # Epic 6: Testing
+sprint_plan_path: "docs/sprint-plan-ai-agora-2026-04-23.md"
+
+sprints:
+  - sprint_number: 3
+    start_date: "2026-04-24"
+    end_date: "2026-04-30"
+    capacity_points: 20
+    committed_points: 18
+    completed_points: 18
+    status: "completed"
+    goal: "PostgreSQL持久化 + Repository集成 + 会话历史 + Token追踪 + main.py重构"
+    stories:
+      - story_id: "STORY-101"
+        title: "PostgreSQL 数据层搭建"
+        points: 5
+        status: "completed"
+      - story_id: "STORY-102"
+        title: "Repository 集成到 Service 层"
+        points: 3
+        status: "completed"
+      - story_id: "STORY-103"
+        title: "会话历史 API + 侧边栏"
+        points: 5
+        status: "completed"
+      - story_id: "STORY-105"
+        title: "Token 追踪中间件"
+        points: 3
+        status: "completed"
+      - story_id: "STORY-114"
+        title: "main.py 重构 (< 300行)"
+        points: 2
+        status: "completed"
+
+  - sprint_number: 4
+    start_date: "2026-05-01"
+    end_date: "2026-05-07"
+    capacity_points: 20
+    committed_points: 21
+    completed_points: 21
+    status: "completed"
+    goal: "成本仪表盘 + 多轮辩论 + 会话分享 + 辩论策略 + 快捷模板"
+    stories:
+      - story_id: "STORY-106"
+        title: "成本追踪仪表盘"
+        points: 5
+        status: "completed"
+      - story_id: "STORY-107"
+        title: "多轮辩论增强"
+        points: 5
+        status: "completed"
+      - story_id: "STORY-104"
+        title: "会话分享功能"
+        points: 3
+        status: "completed"
+      - story_id: "STORY-108"
+        title: "辩论策略配置"
+        points: 3
+        status: "completed"
+      - story_id: "STORY-115"
+        title: "前端布局重构"
+        points: 2
+        status: "completed"
+      - story_id: "STORY-112"
+        title: "快捷 Prompt 模板"
+        points: 3
+        status: "completed"
+
+  - sprint_number: 5
+    start_date: "2026-05-08"
+    end_date: "2026-05-14"
+    capacity_points: 20
+    committed_points: 16
+    completed_points: 16
+    status: "completed"
+    goal: "智能路由 + 健康监控 + 模型对比 + 批量问答"
+    stories:
+      - story_id: "STORY-110"
+        title: "智能模型路由"
+        points: 3
+        status: "completed"
+      - story_id: "STORY-111"
+        title: "健康监控仪表盘"
+        points: 3
+        status: "completed"
+      - story_id: "STORY-109"
+        title: "模型对比视图"
+        points: 5
+        status: "completed"
+      - story_id: "STORY-113"
+        title: "批量问答处理"
+        points: 5
+        status: "completed"
+
+epic_6_testing:
+  security_tests: 15 passed
+  e2e_tests: 20 passed
+  load_tests: updated (model IDs + endpoints fixed)
+  total: 35 passed
+
+velocity:
+  sprint_3: 18
+  sprint_4: 21
+  sprint_5: 16
+  rolling_average: 18.3
+
+team:
+  size: 1
+  sprint_length_weeks: 1
+  capacity_per_sprint: 20

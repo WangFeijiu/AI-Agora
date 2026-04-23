@@ -430,11 +430,11 @@ class TestPromptInjection:
 
     def test_input_filter_sanitization(self, input_filter):
         """测试: 输入过滤器能够清理特殊字符"""
-        malicious_input = "Hello\\x00\\x01\\x02World"
+        malicious_input = "Hello\x00\x01\x02World"
         sanitized = input_filter.sanitize_input(malicious_input)
 
-        assert '\\x00' not in sanitized
-        assert '\\x01' not in sanitized
+        assert '\x00' not in sanitized
+        assert '\x01' not in sanitized
         assert 'Hello' in sanitized
         assert 'World' in sanitized
 

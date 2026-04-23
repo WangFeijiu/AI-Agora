@@ -32,12 +32,14 @@ class StreamingService:
         messages: list,
         model_ids: List[str],
         adapters: Dict[str, IModelAdapter],
-        on_output=None
+        on_output=None,
+        on_token_usage=None,
     ) -> AsyncGenerator[str, None]:
         yield self._state_change("idle", "multi_gen")
 
         selected = {mid: adapters[mid] for mid in model_ids if mid in adapters}
         queue: asyncio.Queue = asyncio.Queue()
+        token_counts: Dict[str, int] = {}
 
         async def run_model(model_id: str, adapter: IModelAdapter):
             await queue.put(self._sse("model:stream:start", {"modelId": model_id}))
@@ -45,9 +47,11 @@ class StreamingService:
             try:
                 async for chunk in adapter.stream_generate(messages):
                     full_text.append(chunk.chunk)
+                    token_counts[model_id] = token_counts.get(model_id, 0) + len(chunk.chunk) // 4
                     await queue.put(self._sse("model:stream:chunk", {
                         "modelId": model_id,
                         "chunk": chunk.chunk,
+                        "tokenCount": token_counts[model_id],
                     }))
             except Exception as e:
                 logger.error(f"Model {model_id} stream error: {e}")
@@ -57,10 +61,20 @@ class StreamingService:
                 }))
             await queue.put(self._sse("model:stream:end", {
                 "modelId": model_id,
-                "isComplete": True
+                "isComplete": True,
+                "tokenCount": token_counts.get(model_id, 0),
             }))
+            output_text = "".join(full_text)
             if on_output:
-                on_output(session_id, model_id, "".join(full_text))
+                result = on_output(session_id, model_id, output_text)
+                if asyncio.iscoroutine(result):
+                    await result
+            if on_token_usage:
+                prompt_tokens = len(str(messages)) // 4
+                completion_tokens = token_counts.get(model_id, 0)
+                tusage = on_token_usage(session_id, model_id, prompt_tokens, completion_tokens)
+                if asyncio.iscoroutine(tusage):
+                    await tusage
 
         async def run_all():
             tasks = [run_model(mid, a) for mid, a in selected.items()]

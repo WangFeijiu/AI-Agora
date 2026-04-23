@@ -5,10 +5,15 @@ import { useAppState } from './hooks/useAppState'
 import { ResponseGrid } from './components/ResponseGrid'
 import { DebateSection } from './components/DebateSection'
 import { SummaryDrawer } from './components/SummaryDrawer'
-import { HistoryDrawer } from './components/HistoryDrawer'
+import { SessionSidebar } from './components/SessionSidebar'
 import { ModelConfigPanel } from './admin/ModelConfigPanel'
 import { PromptEditor } from './admin/PromptEditor'
 import { RoutingConfig } from './admin/RoutingConfig'
+import { CostDashboard } from './components/CostDashboard'
+import { PromptTemplateBar } from './components/PromptTemplateBar'
+import { ModelCompare } from './components/ModelCompare'
+import { HealthDashboard } from './admin/HealthDashboard'
+import { BatchPanel } from './components/BatchPanel'
 
 interface ModelResponse {
   modelId: string
@@ -52,21 +57,13 @@ function SingleModelRoundTable({ response }: { response?: ModelResponse }) {
   )
 }
 
-interface HistoryRecord {
-  id: string;
-  question: string;
-  model_ids: string[];
-  created_at: string;
-  summary?: string;
-  mode: string;
-}
-
 function AdminPanel({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<'models' | 'templates' | 'routing'>('models')
+  const [tab, setTab] = useState<'models' | 'templates' | 'routing' | 'health'>('models')
   const tabs = [
     { key: 'models' as const, label: '模型管理' },
     { key: 'templates' as const, label: 'Prompt 模板' },
     { key: 'routing' as const, label: '路由策略' },
+    { key: 'health' as const, label: '健康监控' },
   ]
   return (
     <Modal onClose={onClose} title="管理后台" subtitle="配置模型、模板和路由策略" wide>
@@ -82,6 +79,7 @@ function AdminPanel({ onClose }: { onClose: () => void }) {
         {tab === 'models' && <ModelConfigPanel />}
         {tab === 'templates' && <PromptEditor />}
         {tab === 'routing' && <RoutingConfig />}
+        {tab === 'health' && <HealthDashboard />}
       </div>
     </Modal>
   )
@@ -110,6 +108,9 @@ function App() {
   const s = useAppState()
   const hasResponses = s.hasResponses
   const [showHistory, setShowHistory] = useState(false)
+  const [showCosts, setShowCosts] = useState(false)
+  const [showCompare, setShowCompare] = useState(false)
+  const [showBatch, setShowBatch] = useState(false)
 
   return (
     <div className="min-h-screen bg-gray-900 text-white">
@@ -120,12 +121,24 @@ function App() {
             <p className="text-gray-400 text-sm mt-2">多模型并发回答、辩论与决策支持</p>
           </div>
           <div className="flex items-center gap-3">
+            <button onClick={() => setShowBatch(true)}
+              className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors flex items-center gap-2">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+              批量问答
+            </button>
+            <button onClick={() => setShowCosts(true)}
+              className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors flex items-center gap-2">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              成本
+            </button>
             <button onClick={() => setShowHistory(true)}
               className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors flex items-center gap-2">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              历史记录
+              会话历史
             </button>
             <button onClick={() => s.setShowAdminPanel(true)}
               className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors flex items-center gap-2">
@@ -231,17 +244,36 @@ function App() {
                       ? `已选择 ${s.AVAILABLE_MODELS.find(m => m.id === s.selectedModels[0])?.name || ''}`
                       : '请选择 1 个模型'}
                 </p>
-                {s.selectedModels.length > 0 && (
-                  <button type="button" onClick={() => s.setSelectedModels([])} className="text-xs text-gray-400 hover:text-white">
-                    清除选择
-                  </button>
-                )}
+                <div className="flex gap-3">
+                  {s.selectedModels.length > 0 && (
+                    <button type="button" onClick={() => s.setSelectedModels([])} className="text-xs text-gray-400 hover:text-white">
+                      清除选择
+                    </button>
+                  )}
+                  {s.question.trim() && (
+                    <button type="button" onClick={async () => {
+                      try {
+                        const res = await fetch('/api/routing/recommend', {
+                          method: 'POST', headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ question: s.question })
+                        })
+                        const data = await res.json()
+                        if (data.recommendedModels?.length) {
+                          s.setSelectedModels(data.recommendedModels)
+                        }
+                      } catch {}
+                    }} className="text-xs text-blue-400 hover:text-blue-300">
+                      ✨ 智能推荐模型
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
             {/* 问题输入 */}
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-2">输入你的问题</label>
+              <PromptTemplateBar onApply={(text) => s.setQuestion(text)} />
               <textarea
                 value={s.question}
                 onChange={e => s.setQuestion(e.target.value)}
@@ -276,7 +308,30 @@ function App() {
           s.debateScenario === 'single_model' ? (
             <SingleModelRoundTable response={s.modelResponses[s.selectedModels[0]]} />
           ) : (
-            <ResponseGrid models={s.AVAILABLE_MODELS} selectedModels={s.selectedModels} responses={s.modelResponses} errors={s.modelErrors} />
+            <div>
+              <ResponseGrid models={s.AVAILABLE_MODELS} selectedModels={s.selectedModels} responses={s.modelResponses} errors={s.modelErrors} tokenCounts={s.modelTokenCounts} />
+              {/* Compare toggle */}
+              {Object.values(s.modelResponses).filter((r: any) => r.completed).length >= 2 && !s.streaming && (
+                <div className="mt-4 flex justify-center">
+                  <button onClick={() => setShowCompare(!showCompare)}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 ${showCompare ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-700 hover:bg-gray-600'}`}>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                    {showCompare ? '隐藏对比' : '模型对比'}
+                  </button>
+                </div>
+              )}
+              {showCompare && (
+                <div className="mt-4 bg-gray-800 rounded-lg p-4">
+                  <ModelCompare
+                    modelIds={Object.keys(s.modelResponses).filter(id => s.modelResponses[id]?.content)}
+                    modelNames={Object.fromEntries(s.AVAILABLE_MODELS.map((m: any) => [m.id, m.name]))}
+                    responses={Object.fromEntries(
+                      Object.entries(s.modelResponses).map(([id, r]: [string, any]) => [id, { content: r.content, completed: r.completed }])
+                    )}
+                  />
+                </div>
+              )}
+            </div>
           )
         )}
 
@@ -293,10 +348,11 @@ function App() {
               </button>
             </div>
           ) : (
-            <DebateSection debateMode={s.debateMode} debateRounds={s.debateRounds} rebuttalBuffer={s.debateRebuttalBuffer}
+            <DebateSection debateMode={s.debateMode} debateStrategy={s.debateStrategy} debateRounds={s.debateRounds} rebuttalBuffer={s.debateRebuttalBuffer}
               isDebating={s.isDebating} debateLoading={s.debateLoading} selectedCount={s.selectedModels.length}
               hasEmptyOutputs={s.hasEmptyOutputs} availableModels={s.AVAILABLE_MODELS}
-              onStartDebate={s.startDebate} onStopDebate={s.stopDebate} onModeChange={s.setDebateMode}
+              onStartDebate={s.startDebate} onStartDebateWithRounds={s.startDebateWithRounds}
+              onStopDebate={s.stopDebate} onModeChange={s.setDebateMode} onStrategyChange={s.setDebateStrategy}
               modelResponses={s.modelResponses} />
           )
         )}
@@ -355,6 +411,20 @@ function App() {
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" /></svg>
               保存历史
             </button>
+            <button onClick={async () => {
+              if (!s.sessionId) return
+              try {
+                const res = await fetch(`/api/sessions/${s.sessionId}/share`, { method: 'POST' })
+                const data = await res.json()
+                const url = `${window.location.origin}/share/${data.shareId}`
+                await navigator.clipboard.writeText(url)
+                alert('分享链接已复制到剪贴板！\n链接 7 天内有效')
+              } catch { alert('分享失败') }
+            }}
+              className="px-6 py-4 bg-gray-700 hover:bg-gray-600 rounded-lg font-medium transition-all flex items-center justify-center gap-2">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" /></svg>
+              分享
+            </button>
           </div>
         )}
 
@@ -368,6 +438,20 @@ function App() {
 
         {/* Admin Modal */}
         {s.showAdminPanel && <AdminPanel onClose={() => s.setShowAdminPanel(false)} />}
+
+        {/* Cost Dashboard Modal */}
+        {showCosts && (
+          <Modal onClose={() => setShowCosts(false)} title="成本追踪" subtitle="模型 API 消耗统计" wide>
+            <CostDashboard />
+          </Modal>
+        )}
+
+        {/* Batch Q&A Modal */}
+        {showBatch && (
+          <Modal onClose={() => setShowBatch(false)} title="批量问答" subtitle="上传 CSV 文件批量执行" wide>
+            <BatchPanel availableModels={s.AVAILABLE_MODELS} onClose={() => setShowBatch(false)} />
+          </Modal>
+        )}
 
         {/* Model Selector Modal */}
         {s.showModelSelector && (
@@ -395,25 +479,29 @@ function App() {
           onClose={() => s.setShowSummary(false)}
           onCopy={() => { if (s.summaryData) { navigator.clipboard.writeText(`问题: ${s.question}\n\n${s.summaryData.rawMarkdown}`); alert('已复制到剪贴板') } }} />
 
-        {/* History Drawer */}
-        <HistoryDrawer
+        {/* Session Sidebar */}
+        <SessionSidebar
           isOpen={showHistory}
           onClose={() => setShowHistory(false)}
-          onLoadHistory={(history: HistoryRecord) => {
-            // Load history into current session
-            s.setQuestion(history.question)
-            // Pre-select the models from history
-            const availableIds = s.AVAILABLE_MODELS.map(m => m.id)
-            const validModels = history.model_ids.filter((id: string) => availableIds.includes(id))
-            if (validModels.length > 0) {
-              s.toggleModel // Reset models
-              validModels.forEach((id: string) => {
-                if (!s.selectedModels.includes(id)) {
-                  s.toggleModel(id)
-                }
-              })
+          onRestoreSession={(session) => {
+            s.setQuestion(session.question)
+            // Restore model outputs as read-only view
+            const outputs = session.model_outputs || {}
+            const restoredResponses: Record<string, ModelResponse> = {}
+            Object.entries(outputs).forEach(([modelId, content]) => {
+              restoredResponses[modelId] = {
+                modelId,
+                content,
+                streaming: false,
+                completed: true,
+              }
+            })
+            if (Object.keys(restoredResponses).length > 0) {
+              const hook = s as any
+              hook.setModelResponses(restoredResponses)
+              const modelIds = Object.keys(outputs)
+              hook.setSelectedModels(modelIds)
             }
-            alert(`已加载历史问题: "${history.question.substring(0, 50)}..."`)
             setShowHistory(false)
           }}
         />

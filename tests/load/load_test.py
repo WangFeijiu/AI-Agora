@@ -113,9 +113,13 @@ class AIDebateUser(FastHttpUser):
         self.model_ids = [
             "gpt-4",
             "claude-3-opus",
-            "gemini-pro",
-            "gpt-3.5-turbo",
-            "claude-3-sonnet"
+            "gemini-3-flash-preview",
+            "glm-4-flash",
+            "MiniMax-M2.5-highspeed",
+            "kimi-k2-thinking",
+            "claude-opus-4-6",
+            "claude-sonnet-4-6",
+            "gpt-5.4",
         ]
 
     @task(3)
@@ -133,7 +137,7 @@ class AIDebateUser(FastHttpUser):
                 "/api/session",
                 json={
                     "question": "What are the key differences between Python and JavaScript?",
-                    "modelIds": self.model_ids[:10] if len(self.model_ids) >= 10 else self.model_ids * 2,
+                    "modelIds": self.model_ids[:5] if len(self.model_ids) >= 5 else self.model_ids,
                     "mode": "multi"
                 },
                 name="Create Session (10 models)"
@@ -144,10 +148,10 @@ class AIDebateUser(FastHttpUser):
                 return
 
             data = response.json()
-            session_id = data.get("sessionId")
-            sse_url = data.get("sseUrl")
+            session_id = data.get("session_id") or data.get("sessionId")
 
-            # 连接 SSE 流
+            # Connect to SSE stream
+            sse_url = f"/api/session/{session_id}/stream"
             self._consume_sse_stream(sse_url, session_id, start_time, "10 models concurrent")
 
         except Exception as e:
@@ -180,7 +184,7 @@ class AIDebateUser(FastHttpUser):
                 return
 
             data = response.json()
-            session_id = data.get("sessionId")
+            session_id = data.get("session_id") or data.get("sessionId")
 
             # 等待单模型输出完成（模拟）
             time.sleep(2)
@@ -223,7 +227,7 @@ class AIDebateUser(FastHttpUser):
                 "/api/session",
                 json={
                     "question": "Should AI development be regulated by governments?",
-                    "modelIds": self.model_ids[:10] if len(self.model_ids) >= 10 else self.model_ids * 2,
+                    "modelIds": self.model_ids[:5] if len(self.model_ids) >= 5 else self.model_ids,
                     "mode": "multi"
                 },
                 name="Create Session for debate"
@@ -234,7 +238,7 @@ class AIDebateUser(FastHttpUser):
                 return
 
             data = response.json()
-            session_id = data.get("sessionId")
+            session_id = data.get("session_id") or data.get("sessionId")
 
             # 等待初始输出完成
             time.sleep(3)
@@ -290,7 +294,7 @@ class AIDebateUser(FastHttpUser):
                 return
 
             data = response.json()
-            session_id = data.get("sessionId")
+            session_id = data.get("session_id") or data.get("sessionId")
 
             # 等待初始生成完成
             time.sleep(3)

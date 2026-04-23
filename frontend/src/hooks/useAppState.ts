@@ -36,12 +36,14 @@ export function useAppState() {
   const [selectedModels, setSelectedModels] = useState<string[]>(['glm-4-flash'])
   const [modelResponses, setModelResponses] = useState<Record<string, ModelResponse>>({})
   const [modelErrors, setModelErrors] = useState<Record<string, string>>({})
+  const [modelTokenCounts, setModelTokenCounts] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(false)
   const [streaming, setStreaming] = useState(false)
   const [hasEmptyOutputs, setHasEmptyOutputs] = useState(false)
 
   // Debate state
   const [debateMode, setDebateMode] = useState<'sequential' | 'concurrent'>('sequential')
+  const [debateStrategy, setDebateStrategy] = useState<'free' | 'critical' | 'defensive'>('free')
   const [isDebating, setIsDebating] = useState(false)
   // 场景选择
   const [debateScenario, setDebateScenario] = useState<'multi_model' | 'single_model'>('multi_model')
@@ -97,6 +99,7 @@ export function useAppState() {
     setLoading(true)
     setModelResponses({})
     setModelErrors({})
+    setModelTokenCounts({})
     setHasEmptyOutputs(false)
 
     const initial: Record<string, ModelResponse> = {}
@@ -125,6 +128,9 @@ export function useAppState() {
               ...prev,
               [d.modelId]: { ...prev[d.modelId], content: prev[d.modelId].content + d.chunk, streaming: true, completed: d.isComplete || false },
             }))
+            if (d.tokenCount) {
+              setModelTokenCounts(prev => ({ ...prev, [d.modelId]: d.tokenCount }))
+            }
           }
         } catch { /* ignore parse errors */ }
       })
@@ -163,6 +169,15 @@ export function useAppState() {
         } catch { /* ignore */ }
       })
 
+      es.addEventListener('model:stream:end', (event) => {
+        try {
+          const d = JSON.parse(event.data)
+          if (d.modelId && d.tokenCount) {
+            setModelTokenCounts(prev => ({ ...prev, [d.modelId]: d.tokenCount }))
+          }
+        } catch { /* ignore */ }
+      })
+
       es.onerror = () => { es.close(); setStreaming(false) }
     } catch {
       setLoading(false)
@@ -174,6 +189,7 @@ export function useAppState() {
   useDebateSSE({
     sessionId: isDebating ? sessionId : null,
     debateMode,
+    debateStrategy,
     debateScenario,
     onRoundStart: (p: DebateRoundStartPayload) => { setCurrentDebateRound(p.roundNumber); setDebateLoading(false) },
     onModelStart: (p) => {
@@ -216,6 +232,17 @@ export function useAppState() {
     setDebateRebuttalBuffer(new Map())
     setCurrentDebateRound(0)
   }, [sessionId])
+
+  const startDebateWithRounds = useCallback((rounds: number) => {
+    if (!sessionId) return
+    setDebateLoading(true)
+    setIsDebating(true)
+    // Don't clear existing rounds for multi-round continuation
+    if (debateRounds.length === 0) {
+      setDebateRebuttalBuffer(new Map())
+      setCurrentDebateRound(0)
+    }
+  }, [sessionId, debateRounds.length])
 
   // 单模型圆桌辩论
   const startSingleModelDebate = useCallback(async () => {
@@ -316,15 +343,16 @@ export function useAppState() {
   return {
     // State
     question, setQuestion, selectedModels, toggleModel,
-    modelResponses, modelErrors, loading, streaming, hasEmptyOutputs,
-    debateMode, setDebateMode, isDebating, debateRounds, debateLoading,
+    modelResponses, modelErrors, modelTokenCounts, loading, streaming, hasEmptyOutputs,
+    debateMode, setDebateMode, debateStrategy, setDebateStrategy, isDebating, debateRounds, debateLoading,
     debateRebuttalBuffer, currentDebateRound,
     debateScenario, setDebateScenario,
     summaryData, summaryLoading, showSummary, setShowSummary,
     showModelSelector, setShowModelSelector, expanding, showAdminPanel, setShowAdminPanel,
     hasResponses, getGridCols, AVAILABLE_MODELS,
     sessionId,
+    setModelResponses, setSelectedModels,
     // Handlers
-    handleSubmit, startDebate, startSingleModelDebate, stopDebate, generateSummary, expandModels, saveToHistory,
+    handleSubmit, startDebate, startDebateWithRounds, startSingleModelDebate, stopDebate, generateSummary, expandModels, saveToHistory,
   }
 }

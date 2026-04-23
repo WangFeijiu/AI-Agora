@@ -8,6 +8,7 @@ interface Props {
   selectedModels: string[]
   responses: Record<string, ModelResponse>
   errors: Record<string, string>
+  tokenCounts?: Record<string, number>
 }
 
 // 模型主题色
@@ -29,7 +30,7 @@ const markdownComponents = {
   table: ({ children, ...props }: any) => <div className="overflow-x-auto"><table {...props}>{children}</table></div>,
 }
 
-export const ResponseGrid: React.FC<Props> = ({ models, selectedModels, responses, errors }) => {
+export const ResponseGrid: React.FC<Props> = ({ models, selectedModels, responses, errors, tokenCounts }) => {
   // 响应式列数：卡片最小宽度 420px
   const cols = selectedModels.length <= 2 ? selectedModels.length : selectedModels.length <= 4 ? 2 : 3
 
@@ -119,7 +120,12 @@ export const ResponseGrid: React.FC<Props> = ({ models, selectedModels, response
                 {/* 底部 */}
                 {r?.content && (
                   <div className="px-5 py-3 bg-gray-750 border-t border-gray-700 flex items-center justify-between text-sm text-gray-500">
-                    <span>{r.content.length} 字符</span>
+                    <div className="flex items-center gap-3">
+                      <span>{r.content.length} 字符</span>
+                      {tokenCounts?.[modelId] && (
+                        <span className="text-blue-400">~{tokenCounts[modelId].toLocaleString()} tokens</span>
+                      )}
+                    </div>
                     <button
                       onClick={() => navigator.clipboard.writeText(r.content)}
                       className="px-3 py-1 hover:bg-gray-700 rounded transition-colors"
