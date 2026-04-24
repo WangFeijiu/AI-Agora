@@ -199,6 +199,7 @@ async def start_round_table_debate(session_id: str, req: RoundTableRequest, requ
 
 @router.post("/api/session/{session_id}/summary")
 async def generate_summary(session_id: str, request: Request):
+    import traceback
     svc = request.app.state.session_svc
     summary_svc = request.app.state.summary_svc
     ctx = svc.get_session(session_id)
@@ -211,12 +212,18 @@ async def generate_summary(session_id: str, request: Request):
     if summarizer_id not in svc.scaler.adapters:
         raise HTTPException(400, f"汇总模型 {summarizer_id} 未配置")
 
-    result = await summary_svc.generate_summary(
-        session_id, ctx.question, ctx.model_outputs,
-        debate_rounds=ctx.metadata.get("debateRounds"),
-        summarizer_adapter=svc.scaler.adapters[summarizer_id],
-        summarizer_model_id=summarizer_id,
-    )
+    try:
+        result = await summary_svc.generate_summary(
+            session_id, ctx.question, ctx.model_outputs,
+            debate_rounds=ctx.metadata.get("debateRounds"),
+            summarizer_adapter=svc.scaler.adapters[summarizer_id],
+            summarizer_model_id=summarizer_id,
+        )
+    except Exception as e:
+        print(f"[ERROR] Summary generation failed: {e}")
+        traceback.print_exc()
+        raise HTTPException(500, f"汇总生成失败: {str(e)}")
+
     if "error" in result:
         raise HTTPException(500, result["error"])
 

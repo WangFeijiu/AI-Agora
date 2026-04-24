@@ -27,6 +27,29 @@ const ROLE_COLORS = {
   moderator: { bg: 'bg-blue-900/30', border: 'border-blue-500', text: 'text-blue-400', icon: '🎯' },
 }
 
+// 获取模型的简短显示名称，如"模型1（G-4）"
+function getModelDisplayName(modelId: string, modelIndex: number, availableModels: { id: string; name: string }[]): string {
+  const model = availableModels.find(m => m.id === modelId)
+  const modelName = model?.name || modelId
+  // 生成简短缩写：取提供商首字母 + 型号缩写
+  const shortName = modelName
+    .replace(/GPT-4o-mini/g, 'G-4o-mini')
+    .replace(/GPT-4/g, 'G-4')
+    .replace(/GPT-3.5/g, 'G-3.5')
+    .replace(/Claude-/g, 'C-')
+    .replace(/Gemini-/g, 'Gem-')
+    .replace(/GLM-/g, 'GLM-')
+    .replace(/Kimi K2/g, 'K-k2')
+    .replace(/Kimi /g, 'K-')
+    .replace(/MiniMax/g, 'MM')
+    .replace(/Qwen/g, 'Qw')
+    .replace(/DeepSeek/g, 'DS')
+    .replace(/Llama/g, 'Lm')
+    .replace(/模型/g, '')
+    .replace(/AI /g, '')
+  return `模型${modelIndex + 1}（${shortName}）`
+}
+
 export const DebateSection: React.FC<Props> = ({
   debateMode, debateStrategy, debateRounds, rebuttalBuffer, isDebating, debateLoading,
   selectedCount, hasEmptyOutputs, availableModels,
@@ -166,9 +189,12 @@ export const DebateSection: React.FC<Props> = ({
                 </div>
               </div>
 
-              {/* 模型名称 */}
+              {/* 模型名称 - 格式：模型1（G-4） */}
               <p className="text-center text-gray-300 font-medium mb-4">
-                {availableModels.find(m => m.id === selectedModelForRT)?.name || selectedModelForRT}
+                {(() => {
+                  const idx = availableModels.findIndex(m => m.id === selectedModelForRT)
+                  return getModelDisplayName(selectedModelForRT, idx >= 0 ? idx : 0, availableModels)
+                })()}
               </p>
 
               {/* 观点展示 */}
@@ -206,15 +232,17 @@ export const DebateSection: React.FC<Props> = ({
               </div>
               <div className="space-y-4">
                 {round.rebuttals.map((rebuttal: Rebuttal) => {
+                  const modelIndex = availableModels.findIndex(m => m.id === rebuttal.modelId)
                   const model = availableModels.find(m => m.id === rebuttal.modelId)
                   const streamContent = rebuttalBuffer.get(rebuttal.id)
                   const displayContent = streamContent || rebuttal.content
+                  const displayName = getModelDisplayName(rebuttal.modelId, modelIndex >= 0 ? modelIndex : 0, availableModels)
 
                   return (
                     <div key={rebuttal.id} className="bg-gray-750 border-l-4 border-red-500 rounded-r-lg p-4">
                       <div className="flex items-center justify-between mb-2">
                         <span className="font-medium text-red-400">
-                          {model?.name || rebuttal.modelId} 的观点
+                          {displayName}
                         </span>
                         {streamContent && (
                           <span className="flex items-center gap-2 text-xs text-blue-400">

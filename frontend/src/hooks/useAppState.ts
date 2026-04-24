@@ -283,11 +283,27 @@ export function useAppState() {
     setShowSummary(true)
     try {
       const res = await fetch(`/api/session/${sessionId}/summary`, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
-      if (!res.ok) { const e = await res.json(); throw new Error(e.detail || '生成决策建议失败') }
+
+      // 先克隆响应，避免流被消费
+      const resClone = res.clone()
+
+      if (!res.ok) {
+        // Try to parse JSON error, fallback to text
+        let errorMsg = '生成决策建议失败'
+        try {
+          const e = await res.json()
+          errorMsg = e.detail || e.message || errorMsg
+        } catch {
+          const text = await resClone.text()
+          errorMsg = text.substring(0, 200) || errorMsg
+        }
+        throw new Error(errorMsg)
+      }
       const data = await res.json()
       setSummaryData({ rawMarkdown: data.summary || '综合分析报告已生成' })
     } catch (e) {
       alert(`生成决策建议失败: ${e instanceof Error ? e.message : '未知错误'}`)
+      setShowSummary(false)
     } finally { setSummaryLoading(false) }
   }, [sessionId, modelResponses])
 

@@ -67,7 +67,10 @@ export const ResponseGrid: React.FC<Props> = ({ models, selectedModels, response
                         <span className="text-xl">🤖</span>
                       </div>
                       <div>
-                        <h3 className="font-bold text-white text-lg">{model.name}</h3>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 bg-white/20 rounded text-xs text-white/80">模型{idx + 1}</span>
+                          <h3 className="font-bold text-white text-lg">{model.name}</h3>
+                        </div>
                         <p className="text-white/70 text-sm">{model.provider}</p>
                       </div>
                     </div>
