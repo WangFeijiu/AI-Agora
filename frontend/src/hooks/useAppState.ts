@@ -212,8 +212,15 @@ export function useAppState() {
       setDebateRounds(prev => {
         const updated = [...prev]
         const ri = updated.findIndex(r => r.roundNumber === p.roundNumber)
-        if (ri === -1) updated.push({ roundNumber: p.roundNumber, rebuttals: [reb], timestamp: p.timestamp })
-        else updated[ri] = { ...updated[ri], rebuttals: [...updated[ri].rebuttals, reb] }
+        if (ri === -1) {
+          updated.push({ roundNumber: p.roundNumber, rebuttals: [reb], timestamp: p.timestamp })
+        } else {
+          const rebuttals = [...updated[ri].rebuttals]
+          const idx = rebuttals.findIndex(r => r.id === p.rebuttalId)
+          if (idx !== -1) rebuttals[idx] = reb
+          else rebuttals.push(reb)
+          updated[ri] = { ...updated[ri], rebuttals }
+        }
         return updated
       })
       setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.delete(p.rebuttalId); return m })
