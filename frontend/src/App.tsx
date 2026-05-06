@@ -103,6 +103,16 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const [input, setInput] = useState('')
   const [error, setError] = useState(false)
 
+  const logout = () => {
+    localStorage.removeItem(STORAGE_KEY)
+    setAuthenticated(false)
+  }
+
+  // Expose logout on window for App to use
+  useEffect(() => {
+    if (authenticated) (window as any).__agoraLogout = logout
+  }, [authenticated])
+
   if (authenticated) return <>{children}</>
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -206,6 +216,13 @@ function App() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
               管理后台
+            </button>
+            <button onClick={() => { if ((window as any).__agoraLogout) (window as any).__agoraLogout() }}
+              className="px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-sm transition-colors flex items-center gap-2">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              退出
             </button>
           </div>
         </div>

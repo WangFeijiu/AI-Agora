@@ -83,9 +83,7 @@
       "Bash(kill -9 34420)",
       "Bash(cmd /c \"taskkill /F /PID 34420 /PID 7704\")",
       "Bash(git pull *)",
-      "Bash(git stash *)",
-      "Bash(git rebase *)",
-      "Bash(EDITOR=true git rebase --continue)"
+      "Bash(git stash *)"
     ]
   }
 }
