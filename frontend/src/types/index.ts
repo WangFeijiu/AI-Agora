@@ -63,7 +63,12 @@ export type {
   DebateModelEndPayload,
   DebateRoundEndPayload,
   DebateCompletePayload,
-  DebateErrorPayload
+  DebateErrorPayload,
+  RoundTableRequest,
+  PresetRole,
+  RoundTableRoleParam,
+  ModelRoleAssignment,
+  MultiRoundTableRequest,
 } from './debate';
 
 export { DebateEventType } from './debate';

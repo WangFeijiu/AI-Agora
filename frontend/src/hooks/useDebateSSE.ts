@@ -17,7 +17,6 @@ import {
 interface UseDebateSSEProps {
   sessionId: string | null;
   debateMode?: 'sequential' | 'concurrent';
-  debateScenario?: 'multi_model' | 'single_model';
   strategy?: string;
   onRoundStart?: (payload: DebateRoundStartPayload) => void;
   onModelStart?: (payload: DebateModelStartPayload) => void;
@@ -31,7 +30,6 @@ interface UseDebateSSEProps {
 export function useDebateSSE({
   sessionId,
   debateMode = 'sequential',
-  debateScenario = 'multi_model',
   strategy = 'free',
   onRoundStart,
   onModelStart,
@@ -78,7 +76,7 @@ export function useDebateSSE({
     console.log(`[useDebateSSE] ========== STARTING DEBATE SSE ==========`);
     console.log(`[useDebateSSE] Session ID: ${sessionId}`);
     console.log(`[useDebateSSE] Debate Mode: ${debateMode}`);
-    console.log(`[useDebateSSE] Debate Scenario: ${debateScenario}`);
+    console.log(`[useDebateSSE] Strategy: ${strategy}`);
 
     // 清理之前的连接
     if (eventSourceRef.current) {
@@ -87,12 +85,8 @@ export function useDebateSSE({
     }
 
     // 创建新的 EventSource 连接
-    // 根据场景选择正确的端点
     const backendUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-    const endpoint = debateScenario === 'single_model' ? 'round-table' : 'debate';
-    const url = debateScenario === 'single_model'
-      ? `${backendUrl}/api/session/${sessionId}/${endpoint}`
-      : `${backendUrl}/api/session/${sessionId}/${endpoint}?mode=${debateMode}&rounds=1&strategy=${strategy}`;
+    const url = `${backendUrl}/api/session/${sessionId}/debate?mode=${debateMode}&rounds=1&strategy=${strategy}`;
     console.log(`[useDebateSSE] Creating EventSource with URL: ${url}`);
 
     const eventSource = new EventSource(url, { withCredentials: false });
@@ -223,7 +217,7 @@ export function useDebateSSE({
       console.log('[Debate SSE] Cleaning up connection');
       eventSource.close();
     };
-  }, [sessionId, debateMode, debateScenario]); // 仅依赖 sessionId、debateMode 和 debateScenario
+  }, [sessionId, debateMode]); // 仅依赖 sessionId、debateMode
 
   // 返回关闭方法
   const close = () => {

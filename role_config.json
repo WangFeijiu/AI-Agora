@@ -1,0 +1,51 @@
+{
+  "glm-4-flash": {
+    "model_id": "glm-4-flash",
+    "role": "both",
+    "priority": 0,
+    "enabled": true,
+    "metadata": {}
+  },
+  "MiniMax-M2.5-highspeed": {
+    "model_id": "MiniMax-M2.5-highspeed",
+    "role": "both",
+    "priority": 0,
+    "enabled": true,
+    "metadata": {}
+  },
+  "kimi-k2-thinking": {
+    "model_id": "kimi-k2-thinking",
+    "role": "both",
+    "priority": 0,
+    "enabled": true,
+    "metadata": {}
+  },
+  "claude-opus-4-6": {
+    "model_id": "claude-opus-4-6",
+    "role": "both",
+    "priority": 0,
+    "enabled": true,
+    "metadata": {}
+  },
+  "claude-opus-4-6-thinking": {
+    "model_id": "claude-opus-4-6-thinking",
+    "role": "both",
+    "priority": 0,
+    "enabled": true,
+    "metadata": {}
+  },
+  "claude-sonnet-4-6": {
+    "model_id": "claude-sonnet-4-6",
+    "role": "both",
+    "priority": 0,
+    "enabled": true,
+    "metadata": {}
+  },
+  "gpt-5.4": {
+    "model_id": "gpt-5.4",
+    "role": "both",
+    "priority": 0,
+    "enabled": true,
+    "metadata": {}
+  }
+}

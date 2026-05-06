@@ -1,0 +1,43 @@
+{
+  "results": {
+    "glm-4-flash": {
+      "chunks": 3,
+      "content": "你好！👋",
+      "error": null
+    },
+    "kimi-k2-thinking": {
+      "chunks": 6,
+      "content": "> 你好，世界！",
+      "error": null
+    },
+    "gpt-5.4": {
+      "chunks": 8,
+      "content": "## 问候\n\n- 你好！",
+      "error": null
+    },
+    "claude-sonnet-4-6": {
+      "chunks": 11,
+      "content": "> 你好！我是 Kiro，随时准备帮你生成前端 UI 内容。",
+      "error": null
+    },
+    "claude-opus-4-6": {
+      "chunks": 6,
+      "content": "> 你好，很高兴在这里遇见你！",
+      "error": null
+    },
+    "claude-opus-4-6-thinking": {
+      "chunks": 5,
+      "content": "> 你好，很高兴见到你！",
+      "error": null
+    },
+    "MiniMax-M2.5-highspeed": {
+      "chunks": 2,
+      "content": "> 你好！很高兴见到你。",
+      "error": null
+    }
+  },
+  "states": [
+    "idle -> multi_gen",
+    "multi_gen -> completed"
+  ]
+}

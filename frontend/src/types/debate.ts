@@ -13,6 +13,9 @@ export interface Rebuttal {
   quotedText: string | null;
   timestamp: string;
   isComplete?: boolean;
+  // 圆桌辩论专用字段
+  icon?: string;
+  color?: string;
 }
 
 /**
@@ -120,4 +123,37 @@ export interface DebateRequest {
 export interface RoundTableRequest {
   modelId: string;
   maxRounds?: number;
+  roles?: RoundTableRoleParam[];
+}
+
+/**
+ * 预设角色
+ */
+export interface PresetRole {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+}
+
+/**
+ * 圆桌角色参数（发送给后端）
+ */
+export interface RoundTableRoleParam {
+  id?: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  color?: string;
+}
+
+export interface ModelRoleAssignment {
+  modelId: string;
+  role: RoundTableRoleParam;
+}
+
+export interface MultiRoundTableRequest {
+  assignments: ModelRoleAssignment[];
+  maxRounds: number;
 }

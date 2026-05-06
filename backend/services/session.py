@@ -25,7 +25,7 @@ class SessionService:
     def register_adapter(self, model_id: str, adapter: IModelAdapter, role: ModelRole = ModelRole.BOTH):
         self.adapters[model_id] = adapter
         self.scaler.register_adapter(model_id, adapter)
-        self.role_assigner.assign_role(model_id, role, adapter)
+        self.role_assigner.assign_role(model_id, role)
 
     async def create_session(self, question: str, model_ids: List[str]) -> Dict[str, Any]:
         session_id = str(uuid.uuid4())
@@ -72,8 +72,7 @@ class SessionService:
         }
 
     def get_summarizer(self) -> Optional[str]:
-        primary = self.role_assigner.get_primary_summarizer()
-        return primary.model_id if primary else None
+        return self.role_assigner.get_primary_summarizer()
 
     async def update_model_output(self, session_id: str, model_id: str, output: str):
         self.scaler.update_model_output(session_id, model_id, output)

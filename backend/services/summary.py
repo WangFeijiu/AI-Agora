@@ -4,6 +4,7 @@
 """
 import logging
 import traceback as tb
+from dataclasses import asdict
 from typing import Dict, List, Any, Optional
 
 from ..summary.aggregator import SummaryAggregator, ModelOutput
@@ -77,15 +78,16 @@ class SummaryService:
                 return {"error": "No summarizer adapter configured"}
 
             print(f"[SUMMARY] Calling adapter {summarizer_model_id}...")
-            response = await summarizer_adapter.generate(prompt_data.prompt)
+            messages = [{"role": "user", "content": prompt_data.prompt}]
+            response = await summarizer_adapter.generate(messages)
             print(f"[SUMMARY] Response received: {len(response.content)} chars")
 
             parsed = self.parser.parse(session_id, response.content)
-            validation = self.parser.validate(session_id)
+            validation = self.parser.validate(parsed)
 
             return {
                 "raw_summary": response.content,
-                "parsed": parsed.to_dict() if parsed else None,
+                "parsed": asdict(parsed) if parsed else None,
                 "quality_score": validation.get("quality_score", 0),
                 "model_id": summarizer_model_id,
                 "sections_found": validation.get("sections_found", [])

@@ -13,6 +13,7 @@ export { RebuttalCard } from './RebuttalCard';
 export { DebateControls } from './DebateControls';
 export type { DebateRound, RebuttalData } from './DebateTimeline';
 export type { DebateMode } from './DebateControls';
+export { RoundTableAnimation } from './RoundTableAnimation';
 
 // Epic 3.4: 动态扩容
 export { MagicButton } from './MagicButton';

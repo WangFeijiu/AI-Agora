@@ -2,7 +2,7 @@
 Debate + Summary + Round-table routes
 """
 import time
-from typing import Optional
+from typing import Optional, List
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -65,24 +65,42 @@ def _make_debate_service(strategy: str = "free"):
     from ..debate.controller import DebateController
     from ..debate.interrupt import get_interrupt_handler
     from ..core.scheduler import ConcurrentScheduler
+    from ..services.debate import DebateService
 
     prompt = STRATEGY_PROMPTS.get(strategy, STRATEGY_PROMPTS["free"])
-    ctx_builder = DebateContextBuilder(custom_prompt=prompt)
-    scheduler = ConcurrentScheduler()
-    interrupt = get_interrupt_handler()
-    controller = DebateController(scheduler=scheduler, context_builder=ctx_builder, interrupt_handler=interrupt)
 
-    class _Svc:
-        pass
-    svc = _Svc()
-    svc.controller = controller
-    svc.start_debate = controller.start_debate
+    svc = DebateService()
+    svc.context_builder = DebateContextBuilder(custom_prompt=prompt)
+    svc.controller = DebateController(
+        scheduler=svc.scheduler,
+        context_builder=svc.context_builder,
+        interrupt_handler=svc.interrupt_handler,
+    )
     return svc
+
+
+class RoundTableRoleParam(BaseModel):
+    id: str = ""
+    name: str
+    description: str = ""
+    icon: Optional[str] = None
+    color: Optional[str] = None
 
 
 class RoundTableRequest(BaseModel):
     modelId: str
     maxRounds: int = 1
+    roles: Optional[List[RoundTableRoleParam]] = None
+
+
+class MultiRoundTableAssignment(BaseModel):
+    modelId: str
+    role: RoundTableRoleParam
+
+
+class MultiRoundTableRequest(BaseModel):
+    assignments: List[MultiRoundTableAssignment]
+    maxRounds: int = 2
 
 
 @router.get("/api/session/{session_id}/debate")
@@ -143,6 +161,14 @@ async def start_round_table_debate(session_id: str, req: RoundTableRequest, requ
     if req.modelId not in svc.scaler.adapters:
         raise HTTPException(400, f"模型 {req.modelId} 未配置")
 
+    # 构建动态角色列表
+    roles = None
+    if req.roles:
+        if len(req.roles) < 2 or len(req.roles) > 5:
+            raise HTTPException(400, "角色数量需要在 2-5 个之间")
+        from ..services.round_table import build_roles_from_params
+        roles = build_roles_from_params([r.model_dump() for r in req.roles])
+
     adapter = svc.scaler.adapters[req.modelId]
     ctx.metadata["debateMode"] = "round_table"
     ctx.metadata["debateRounds"] = []
@@ -152,7 +178,8 @@ async def start_round_table_debate(session_id: str, req: RoundTableRequest, requ
         try:
             async for event in round_table_svc.start_round_table_debate(
                 session_id=session_id, question=ctx.question, adapter=adapter,
-                model_id=req.modelId, model_outputs=ctx.model_outputs or {}, max_rounds=req.maxRounds
+                model_id=req.modelId, model_outputs=ctx.model_outputs or {},
+                max_rounds=req.maxRounds, roles=roles,
             ):
                 etype = event.get("event", "")
                 if etype == "debate:mode":
@@ -182,7 +209,84 @@ async def start_round_table_debate(session_id: str, req: RoundTableRequest, requ
                     yield sse("debate:model:end", {
                         "rebuttalId": event.get("role_id"), "modelId": event.get("model_id"),
                         "role": event.get("role"), "roundNumber": event.get("round", 1),
-                        "content": event.get("content", ""), "timestamp": event.get("timestamp")
+                        "content": event.get("content", ""), "timestamp": event.get("timestamp"),
+                        "icon": event.get("icon"), "color": event.get("color"),
+                    })
+                elif etype == "debate:round:end":
+                    yield sse("debate:round:end", {"roundNumber": event.get("round"), "timestamp": event.get("timestamp")})
+                elif etype == "model:stream:error":
+                    yield sse("debate:error", {"error": event.get("error"), "modelId": event.get("model_id"), "timestamp": event.get("timestamp")})
+            yield sse("debate:complete", {"totalRounds": req.maxRounds, "timestamp": time.time()})
+        except Exception as e:
+            yield sse("debate:error", {"error": str(e), "timestamp": time.time()})
+
+    return StreamingResponse(generate(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "Connection": "keep-alive",
+                                      "X-Accel-Buffering": "no"})
+
+
+@router.post("/api/session/{session_id}/multi-round-table")
+async def start_multi_model_round_table(session_id: str, req: MultiRoundTableRequest, request: Request):
+    svc = request.app.state.session_svc
+    round_table_svc = request.app.state.round_table_svc
+    ctx = svc.get_session(session_id)
+    if not ctx:
+        raise HTTPException(404, "Session not found")
+
+    if len(req.assignments) < 2 or len(req.assignments) > 6:
+        raise HTTPException(400, "需要 2-6 个模型参与圆桌会谈")
+
+    from ..services.round_table import build_roles_from_params
+    assignments = []
+    for a in req.assignments:
+        if a.modelId not in svc.scaler.adapters:
+            raise HTTPException(400, f"模型 {a.modelId} 未配置")
+        roles = build_roles_from_params([a.role.model_dump()])
+        adapter = svc.scaler.adapters[a.modelId]
+        assignments.append((a.modelId, adapter, roles[0]))
+
+    ctx.metadata["debateMode"] = "round_table"
+    ctx.metadata["debateRounds"] = []
+    ctx.metadata["_seen"] = set()
+
+    async def generate():
+        try:
+            async for event in round_table_svc.start_multi_model_round_table(
+                session_id=session_id, question=ctx.question,
+                assignments=assignments, max_rounds=req.maxRounds,
+            ):
+                etype = event.get("event", "")
+                if etype == "debate:mode":
+                    yield sse("debate:mode", {"mode": "round_table", "timestamp": event.get("timestamp")})
+                elif etype == "debate:round:start":
+                    yield sse("debate:round:start", {
+                        "roundNumber": event.get("round"), "totalRounds": event.get("total_rounds"),
+                        "timestamp": event.get("timestamp")
+                    })
+                elif etype == "model:stream:chunk":
+                    rid = event.get("role_id", "")
+                    parts = []
+                    seen = ctx.metadata.setdefault("_seen_rt", set())
+                    if rid not in seen:
+                        seen.add(rid)
+                        parts.append(sse("debate:model:start", {
+                            "rebuttalId": rid, "modelId": event.get("model_id"), "role": event.get("role"),
+                            "color": event.get("color"), "icon": event.get("icon"),
+                            "roundNumber": event.get("round", 1), "timestamp": event.get("timestamp")
+                        }))
+                    chunk = event.get("data", {}).get("chunk", "")
+                    if chunk:
+                        parts.append(sse("debate:model:chunk", {
+                            "rebuttalId": rid, "modelId": event.get("model_id"),
+                            "chunk": chunk, "timestamp": event.get("timestamp")
+                        }))
+                    yield "".join(parts)
+                elif etype == "model:stream:end":
+                    yield sse("debate:model:end", {
+                        "rebuttalId": event.get("role_id"), "modelId": event.get("model_id"),
+                        "role": event.get("role"), "roundNumber": event.get("round", 1),
+                        "content": event.get("content", ""), "timestamp": event.get("timestamp"),
+                        "icon": event.get("icon"), "color": event.get("color"),
                     })
                 elif etype == "debate:round:end":
                     yield sse("debate:round:end", {"roundNumber": event.get("round"), "timestamp": event.get("timestamp")})
@@ -237,3 +341,11 @@ async def generate_summary(session_id: str, request: Request):
     return {"sessionId": session_id,
             "summary": InputFilter().sanitize_output(result["raw_summary"]),
             "modelId": result["model_id"], "timestamp": time.time()}
+
+
+@router.get("/api/round-table/preset-roles")
+async def get_preset_roles():
+    """返回预设角色池"""
+    from ..services.round_table import PRESET_ROLES
+    return {"roles": PRESET_ROLES}
+

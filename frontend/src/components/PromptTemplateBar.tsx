@@ -67,36 +67,57 @@ export const PromptTemplateBar: React.FC<Props> = ({ onApply }) => {
     setVarValues({})
   }
 
+  const varLabels: Record<string, string> = {
+    topic: '主题',
+    A: '选项A',
+    B: '选项B',
+  }
+
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-xs text-gray-500">快捷模板:</span>
-        {templates.map(tpl => (
-          <button key={tpl.id} onClick={() => handleApply(tpl)}
-            className="px-2.5 py-1 text-xs bg-gray-700 hover:bg-gray-600 rounded-full transition-colors text-gray-300">
-            {tpl.name}
-          </button>
-        ))}
+        {templates.map(tpl => {
+          const isActive = activeTemplate?.id === tpl.id
+          return (
+            <button key={tpl.id} onClick={() => handleApply(tpl)}
+              className={`px-2.5 py-1 text-xs rounded-full transition-colors ${
+                isActive
+                  ? 'bg-blue-600 text-white ring-1 ring-blue-400'
+                  : 'bg-gray-700 hover:bg-gray-600 text-gray-300'
+              }`}>
+              {tpl.name}
+            </button>
+          )
+        })}
       </div>
 
-      {/* Variable fill dialog */}
       {activeTemplate && (
-        <div className="bg-gray-700/50 rounded-lg p-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-gray-400">填写变量:</span>
-          {Object.keys(varValues).map(v => (
-            <input key={v} type="text" placeholder={v}
-              value={varValues[v]} onChange={e => setVarValues(prev => ({ ...prev, [v]: e.target.value }))}
-              className="px-2 py-1 text-xs bg-gray-600 border border-gray-500 rounded w-28 focus:outline-none focus:border-blue-500"
-            />
-          ))}
-          <button onClick={confirmApply}
-            className="px-3 py-1 text-xs bg-blue-600 hover:bg-blue-700 rounded transition-colors">
-            应用
-          </button>
-          <button onClick={() => { setActiveTemplate(null); setVarValues({}) }}
-            className="px-3 py-1 text-xs bg-gray-600 hover:bg-gray-500 rounded transition-colors">
-            取消
-          </button>
+        <div className="bg-gray-700/50 rounded-lg p-3 space-y-2">
+          <p className="text-xs text-gray-400">
+            补充具体内容后点击「应用」，模板会自动填入输入框
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            {Object.keys(varValues).map(v => (
+              <label key={v} className="flex items-center gap-1.5">
+                <span className="text-xs text-gray-400 shrink-0">{varLabels[v] || v}</span>
+                <input type="text" placeholder={`输入${varLabels[v] || v}`}
+                  value={varValues[v]} onChange={e => setVarValues(prev => ({ ...prev, [v]: e.target.value }))}
+                  className="px-2 py-1 text-xs bg-gray-600 border border-gray-500 rounded w-32 focus:outline-none focus:border-blue-500"
+                />
+              </label>
+            ))}
+            <div className="flex items-center gap-2">
+              <button onClick={confirmApply}
+                className="px-3 py-1 text-xs bg-blue-600 hover:bg-blue-700 rounded transition-colors text-white">
+                应用
+              </button>
+              <button onClick={() => { setActiveTemplate(null); setVarValues({}) }}
+                className="px-3 py-1 text-xs text-gray-400 hover:text-white transition-colors">
+                取消
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

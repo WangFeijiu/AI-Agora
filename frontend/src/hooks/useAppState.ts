@@ -1,8 +1,9 @@
 /**
  * App-wide state management hook
- * Extracts all state, SSE handling, and API calls from App.tsx
+ * Tab 1: 多模型辩论 (multi_model) — competitive debate
+ * Tab 2: 圆桌会谈 (round_table) — collaborative multi-model discussion
  */
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useDebateSSE } from './useDebateSSE'
 import type {
   Rebuttal,
@@ -10,8 +11,9 @@ import type {
   DebateModelChunkPayload,
   DebateModelEndPayload,
   DebateRoundStartPayload,
-  DebateCompletePayload,
+  RoundTableRoleParam,
 } from '../types'
+import type { RoundTableRoleMode } from '../components/RoleAssignment'
 
 export interface ModelResponse {
   modelId: string
@@ -41,16 +43,23 @@ export function useAppState() {
   const [streaming, setStreaming] = useState(false)
   const [hasEmptyOutputs, setHasEmptyOutputs] = useState(false)
 
-  // Debate state
+  // Debate state (Tab 1)
   const [debateMode, setDebateMode] = useState<'sequential' | 'concurrent'>('sequential')
   const [debateStrategy, setDebateStrategy] = useState<'free' | 'critical' | 'defensive'>('free')
   const [isDebating, setIsDebating] = useState(false)
-  // 场景选择
-  const [debateScenario, setDebateScenario] = useState<'multi_model' | 'single_model'>('multi_model')
+  const [debateScenario, setDebateScenario] = useState<'multi_model' | 'round_table'>('multi_model')
   const [debateRounds, setDebateRounds] = useState<DebateRound[]>([])
   const [debateLoading, setDebateLoading] = useState(false)
   const [debateRebuttalBuffer, setDebateRebuttalBuffer] = useState<Map<string, string>>(new Map())
   const [currentDebateRound, setCurrentDebateRound] = useState(0)
+
+  // Round table state (Tab 2)
+  const [rtMode, setRtMode] = useState<RoundTableRoleMode>('default')
+  const [rtUnifiedRole, setRtUnifiedRole] = useState<RoundTableRoleParam | null>(null)
+  const [rtFreeAssignments, setRtFreeAssignments] = useState<Record<string, RoundTableRoleParam | null>>({})
+  // Single model multi-role: when only 1 model is selected in free mode
+  const [rtSingleModelRoles, setRtSingleModelRoles] = useState<RoundTableRoleParam[]>([])
+  const [rtMaxRounds, setRtMaxRounds] = useState(2)
 
   // Summary state
   const [summaryData, setSummaryData] = useState<{ rawMarkdown: string } | null>(null)
@@ -62,36 +71,28 @@ export function useAppState() {
   const [expanding, setExpanding] = useState(false)
   const [showAdminPanel, setShowAdminPanel] = useState(false)
 
+  // Both tabs use multi-select
   const toggleModel = useCallback((modelId: string) => {
-    setSelectedModels(prev => {
-      // 单模型圆桌模式：只能选择一个
-      if (debateScenario === 'single_model') {
-        if (prev.includes(modelId)) {
-          // 如果点击已选中的，取消选择
-          return []
-        } else {
-          // 如果点击未选中的，直接替换
-          return [modelId]
-        }
-      }
-      // 多模型辩论模式：可以多选
-      return prev.includes(modelId)
+    setSelectedModels(prev =>
+      prev.includes(modelId)
         ? prev.filter(id => id !== modelId)
         : [...prev, modelId]
-    })
-  }, [debateScenario])
+    )
+  }, [])
 
   // Debug exposure
   useEffect(() => {
     ;(window as any).debugDebate = { debateRounds, debateRebuttalBuffer, currentDebateRound, isDebating }
   }, [debateRounds, debateRebuttalBuffer, currentDebateRound, isDebating])
 
-  // 切换场景时，清空模型选择
+  // Clear selection when switching tabs
   useEffect(() => {
     setSelectedModels([])
+    setDebateRounds([])
+    setDebateRebuttalBuffer(new Map())
   }, [debateScenario])
 
-  // ── Submit handler ──────────────────────────────────────────────────
+  // ── Submit handler (Tab 1: multi_model) ──────────────────────────
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
     if (!question.trim() || selectedModels.length === 0) return
@@ -185,12 +186,11 @@ export function useAppState() {
     }
   }, [question, selectedModels])
 
-  // ── Debate SSE ──────────────────────────────────────────────────────
+  // ── Debate SSE (Tab 1 only) ──────────────────────────────────────
   useDebateSSE({
     sessionId: isDebating ? sessionId : null,
     debateMode,
-    debateStrategy,
-    debateScenario,
+    strategy: debateStrategy,
     onRoundStart: (p: DebateRoundStartPayload) => { setCurrentDebateRound(p.roundNumber); setDebateLoading(false) },
     onModelStart: (p) => {
       setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.set(p.rebuttalId, ''); return m })
@@ -223,7 +223,7 @@ export function useAppState() {
     onError: (p) => { setIsDebating(false); setDebateLoading(false); alert(`辩论出错: ${p.error}`) },
   })
 
-  // ── Debate handlers ─────────────────────────────────────────────────
+  // ── Debate handlers (Tab 1) ──────────────────────────────────────
   const startDebate = useCallback(() => {
     if (!sessionId) return
     setDebateLoading(true)
@@ -237,38 +237,11 @@ export function useAppState() {
     if (!sessionId) return
     setDebateLoading(true)
     setIsDebating(true)
-    // Don't clear existing rounds for multi-round continuation
     if (debateRounds.length === 0) {
       setDebateRebuttalBuffer(new Map())
       setCurrentDebateRound(0)
     }
   }, [sessionId, debateRounds.length])
-
-  // 单模型圆桌辩论
-  const startSingleModelDebate = useCallback(async () => {
-    if (!sessionId || selectedModels.length !== 1) return
-    setDebateLoading(true)
-    setIsDebating(true)
-    setDebateRounds([])
-    setDebateRebuttalBuffer(new Map())
-    setCurrentDebateRound(0)
-
-    try {
-      const res = await fetch(`/api/session/${sessionId}/round-table`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ modelId: selectedModels[0], maxRounds: 1 }),
-      })
-      if (!res.ok) {
-        const e = await res.json()
-        throw new Error(e.detail || '启动圆桌辩论失败')
-      }
-    } catch (e) {
-      alert(`启动圆桌辩论失败: ${e instanceof Error ? e.message : '未知错误'}`)
-      setIsDebating(false)
-      setDebateLoading(false)
-    }
-  }, [sessionId, selectedModels])
 
   const stopDebate = useCallback(async () => {
     if (!sessionId) return
@@ -276,7 +249,186 @@ export function useAppState() {
     setIsDebating(false)
   }, [sessionId])
 
-  // ── Summary handler ─────────────────────────────────────────────────
+  // ── Round table session (Tab 2) ──────────────────────────────────
+  const sessionRef = useRef<string | null>(null)
+
+  const startRoundTableSession = useCallback(async () => {
+    if (!question.trim() || selectedModels.length < 1) return
+
+    // Build assignments based on mode
+    let assignments: { modelId: string; role: RoundTableRoleParam }[] = []
+    if (rtMode === 'unified') {
+      if (!rtUnifiedRole) {
+        alert('请选择一个统一角色')
+        return
+      }
+      assignments = selectedModels.map(id => ({ modelId: id, role: rtUnifiedRole }))
+    } else if (rtMode === 'free') {
+      if (selectedModels.length === 1) {
+        // Single model with multiple roles
+        const modelId = selectedModels[0]
+        if (rtSingleModelRoles.length < 2) {
+          alert('单模型圆桌需要至少分配 2 个角色')
+          return
+        }
+        assignments = rtSingleModelRoles.map(role => ({ modelId, role }))
+      } else {
+        // Multi-model: every model picks a role from freeAssignments
+        for (const id of selectedModels) {
+          const role = rtFreeAssignments[id]
+          if (!role) {
+            alert(`请为 ${AVAILABLE_MODELS.find(m => m.id === id)?.name || id} 分配角色`)
+            return
+          }
+          assignments.push({ modelId: id, role })
+        }
+      }
+    } else {
+      // default mode: each model uses its own name as role
+      assignments = selectedModels.map(id => {
+        const model = AVAILABLE_MODELS.find(m => m.id === id)
+        return {
+          modelId: id,
+          role: {
+            name: model?.name || id,
+            description: '以自身身份参与讨论',
+            icon: '🤖',
+            color: '#3b82f6',
+          },
+        }
+      })
+    }
+
+    setLoading(true)
+    setDebateRounds([])
+    setDebateRebuttalBuffer(new Map())
+    setCurrentDebateRound(0)
+
+    try {
+      // Step 1: Create session
+      const res = await fetch('/api/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, modelIds: selectedModels, mode: 'multi' }),
+      })
+      const data = await res.json()
+      const sid = data.session_id || data.sessionId
+      setSessionId(sid)
+      sessionRef.current = sid
+      setLoading(false)
+      setIsDebating(true)
+      setDebateLoading(true)
+
+      // Step 2: Start multi-model round table
+      const rtRes = await fetch(`/api/session/${sid}/multi-round-table`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          assignments,
+          maxRounds: rtMaxRounds,
+        }),
+      })
+      if (!rtRes.ok) {
+        const e = await rtRes.json()
+        throw new Error(e.detail || '启动圆桌会谈失败')
+      }
+
+      // Step 3: Parse SSE stream
+      const reader = rtRes.body?.getReader()
+      if (!reader) throw new Error('No response body')
+
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let currentEvent = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() || ''
+
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim()
+            continue
+          }
+          if (!line.startsWith('data:')) { currentEvent = ''; continue }
+          const payload = line.slice(5).trim()
+          if (!payload) { currentEvent = ''; continue }
+          const etype = currentEvent
+          currentEvent = ''
+          if (!etype) continue
+          try {
+            const evt = JSON.parse(payload)
+
+            if (etype === 'debate:round:start') {
+              setCurrentDebateRound(evt.roundNumber)
+              setDebateLoading(false)
+            } else if (etype === 'debate:model:start') {
+              const rid = evt.rebuttalId
+              setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.set(rid, ''); return m })
+              setDebateRounds(prev => {
+                const updated = [...prev]
+                const rn = evt.roundNumber || 1
+                const ri = updated.findIndex(r => r.roundNumber === rn)
+                const reb: Rebuttal = {
+                  id: rid, modelId: evt.modelId, targetModelId: null,
+                  content: '', quotedText: null,
+                  timestamp: evt.timestamp || new Date().toISOString(),
+                  isComplete: false, icon: evt.icon, color: evt.color,
+                }
+                if (ri === -1) { updated.push({ roundNumber: rn, rebuttals: [reb], timestamp: evt.timestamp || new Date().toISOString() }) }
+                else if (!updated[ri].rebuttals.some(r => r.id === rid)) { updated[ri] = { ...updated[ri], rebuttals: [...updated[ri].rebuttals, reb] } }
+                return updated
+              })
+            } else if (etype === 'debate:model:chunk') {
+              const rid = evt.rebuttalId
+              const chunk = evt.chunk || ''
+              setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.set(rid, (m.get(rid) || '') + chunk); return m })
+            } else if (etype === 'debate:model:end') {
+              const rid = evt.rebuttalId
+              const reb: Rebuttal = {
+                id: rid, modelId: evt.modelId, targetModelId: null,
+                content: evt.content || '', quotedText: null,
+                timestamp: evt.timestamp, isComplete: true,
+                icon: evt.icon, color: evt.color,
+              }
+              setDebateRounds(prev => {
+                const updated = [...prev]
+                const rn = evt.roundNumber || 1
+                const ri = updated.findIndex(r => r.roundNumber === rn)
+                if (ri === -1) updated.push({ roundNumber: rn, rebuttals: [reb], timestamp: evt.timestamp })
+                else {
+                  const rebuttals = [...updated[ri].rebuttals]
+                  const idx = rebuttals.findIndex(r => r.id === rid)
+                  if (idx !== -1) rebuttals[idx] = reb
+                  else rebuttals.push(reb)
+                  updated[ri] = { ...updated[ri], rebuttals }
+                }
+                return updated
+              })
+              setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.delete(rid); return m })
+            } else if (etype === 'debate:complete') {
+              setIsDebating(false)
+              setDebateLoading(false)
+            } else if (etype === 'debate:error') {
+              setIsDebating(false)
+              setDebateLoading(false)
+              alert(`圆桌会谈出错: ${evt.error}`)
+            }
+          } catch { /* skip malformed JSON */ }
+        }
+      }
+    } catch (e) {
+      alert(`启动圆桌会谈失败: ${e instanceof Error ? e.message : '未知错误'}`)
+      setIsDebating(false)
+      setDebateLoading(false)
+      setLoading(false)
+    }
+  }, [question, selectedModels, rtMode, rtUnifiedRole, rtFreeAssignments, rtSingleModelRoles, rtMaxRounds])
+
+  // ── Summary handler ──────────────────────────────────────────────
   const generateSummary = useCallback(async () => {
     if (!sessionId || !Object.keys(modelResponses).length) return
     setSummaryLoading(true)
@@ -307,7 +459,7 @@ export function useAppState() {
     } finally { setSummaryLoading(false) }
   }, [sessionId, modelResponses])
 
-  // ── Expand handler ──────────────────────────────────────────────────
+  // ── Expand handler ───────────────────────────────────────────────
   const expandModels = useCallback(async (newModels: string[]) => {
     setExpanding(true)
     setShowModelSelector(false)
@@ -324,7 +476,7 @@ export function useAppState() {
     finally { setExpanding(false) }
   }, [sessionId])
 
-  // ── Save history handler ────────────────────────────────────────────
+  // ── Save history handler ─────────────────────────────────────────
   const saveToHistory = useCallback(async () => {
     if (!sessionId) return
     try {
@@ -343,7 +495,7 @@ export function useAppState() {
     return false
   }, [sessionId])
 
-  // ── Grid helpers ────────────────────────────────────────────────────
+  // ── Grid helpers ─────────────────────────────────────────────────
   const getGridCols = () => {
     const n = selectedModels.length
     if (n <= 1) return 'grid-cols-1'
@@ -368,7 +520,11 @@ export function useAppState() {
     hasResponses, getGridCols, AVAILABLE_MODELS,
     sessionId,
     setModelResponses, setSelectedModels,
+    // Round table (Tab 2)
+    rtMode, setRtMode, rtUnifiedRole, setRtUnifiedRole,
+    rtFreeAssignments, setRtFreeAssignments, rtSingleModelRoles, setRtSingleModelRoles,
+    rtMaxRounds, setRtMaxRounds,
     // Handlers
-    handleSubmit, startDebate, startDebateWithRounds, startSingleModelDebate, stopDebate, generateSummary, expandModels, saveToHistory,
+    handleSubmit, startDebate, startDebateWithRounds, startRoundTableSession, stopDebate, generateSummary, expandModels, saveToHistory,
   }
 }

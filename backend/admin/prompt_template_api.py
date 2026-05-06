@@ -14,6 +14,7 @@ class TemplateCategory(str, Enum):
     DEBATE = "debate"      # 辩论模板
     SUMMARY = "summary"    # 汇总模板
     CUSTOM = "custom"      # 自定义模板
+    QUICK = "quick"        # 快速填充模板
 
 
 class PromptTemplate:

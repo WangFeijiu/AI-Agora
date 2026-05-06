@@ -38,3 +38,62 @@ body {
 .animate-slide-in-right {
   animation: slide-in-right 0.2s ease-out;
 }
+
+/* ── Round Table Animations ─────────────────────────────────────────────── */
+
+@keyframes rt-speakerPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px var(--glow-color, #00d4ff);
+  }
+  50% {
+    box-shadow: 0 0 28px var(--glow-color, #00d4ff), 0 0 56px var(--glow-color, #00d4ff);
+  }
+}
+
+@keyframes rt-idleBreathe {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50%      { opacity: 0.8; transform: scale(1.02); }
+}
+
+@keyframes rt-centerPulse {
+  0%, 100% { opacity: 0.6; transform: scale(1); }
+  50%      { opacity: 1;   transform: scale(1.25); }
+}
+
+@keyframes rt-corePulse {
+  0%, 100% { opacity: 0.35; }
+  50%      { opacity: 0.75; }
+}
+
+@keyframes rt-tableGlow {
+  0%, 100% { opacity: 0.3; }
+  50%      { opacity: 0.6; }
+}
+
+@keyframes rt-ringRotate {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes rt-rippleExpand {
+  0%   { transform: scale(0.8); opacity: 0.6; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+@keyframes rt-cursorBlink {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rt-speakerPulse,
+  .rt-idleBreathe,
+  .rt-centerPulse,
+  .rt-corePulse,
+  .rt-tableGlow,
+  .rt-ringRotate,
+  .rt-rippleExpand,
+  .rt-cursorBlink {
+    animation: none !important;
+  }
+}
