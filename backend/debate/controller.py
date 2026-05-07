@@ -503,6 +503,17 @@ class DebateController:
                 round_contents[adapter.model_id] = content
                 round_tokens[adapter.model_id] = tokens
 
+                # 发送模型完成事件
+                await output_queue.put({
+                    "event": "debate:model:end",
+                    "session_id": session_id,
+                    "round": round_num,
+                    "model_id": adapter.model_id,
+                    "content": content,
+                    "token_count": tokens,
+                    "timestamp": time.time()
+                })
+
             # 创建输出队列
             output_queue: asyncio.Queue = asyncio.Queue()
 
@@ -519,7 +530,7 @@ class DebateController:
                     event = await asyncio.wait_for(output_queue.get(), timeout=1.0)
                     yield event
 
-                    if event.get("data", {}).get("is_complete"):
+                    if event.get("event") == "debate:model:end":
                         completed_models += 1
 
                 except asyncio.TimeoutError:
