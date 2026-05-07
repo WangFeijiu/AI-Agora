@@ -2,6 +2,7 @@
  * App-wide state management hook
  * Tab 1: 多模型辩论 (multi_model) — competitive debate
  * Tab 2: 圆桌会谈 (round_table) — collaborative multi-model discussion
+ * Tab 3: 辩论赛 (faction_debate) — multi-faction debate
  */
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useDebateSSE } from './useDebateSSE'
@@ -12,6 +13,7 @@ import type {
   DebateModelEndPayload,
   DebateRoundStartPayload,
   RoundTableRoleParam,
+  FactionPreset,
 } from '../types'
 import type { RoundTableRoleMode } from '../components/RoleAssignment'
 
@@ -47,7 +49,7 @@ export function useAppState() {
   const [debateMode, setDebateMode] = useState<'sequential' | 'concurrent'>('sequential')
   const [debateStrategy, setDebateStrategy] = useState<'free' | 'critical' | 'defensive'>('free')
   const [isDebating, setIsDebating] = useState(false)
-  const [debateScenario, setDebateScenario] = useState<'multi_model' | 'round_table'>('multi_model')
+  const [debateScenario, setDebateScenario] = useState<'multi_model' | 'round_table' | 'faction_debate'>('multi_model')
   const [debateRounds, setDebateRounds] = useState<DebateRound[]>([])
   const [debateLoading, setDebateLoading] = useState(false)
   const [debateRebuttalBuffer, setDebateRebuttalBuffer] = useState<Map<string, string>>(new Map())
@@ -60,6 +62,10 @@ export function useAppState() {
   // Single model multi-role: when only 1 model is selected in free mode
   const [rtSingleModelRoles, setRtSingleModelRoles] = useState<RoundTableRoleParam[]>([])
   const [rtMaxRounds, setRtMaxRounds] = useState(2)
+
+  // Faction debate state (Tab 3)
+  const [factionAssignments, setFactionAssignments] = useState<Record<string, FactionPreset | null>>({})
+  const [fdMaxRounds, setFdMaxRounds] = useState(2)
 
   // Summary state
   const [summaryData, setSummaryData] = useState<{ rawMarkdown: string } | null>(null)
@@ -435,13 +441,158 @@ export function useAppState() {
     }
   }, [question, selectedModels, rtMode, rtUnifiedRole, rtFreeAssignments, rtSingleModelRoles, rtMaxRounds])
 
+  // ── Faction debate session (Tab 3) ──────────────────────────────────
+  const startFactionDebateSession = useCallback(async () => {
+    if (!question.trim() || selectedModels.length < 2) return
+
+    const assignments: { modelId: string; faction: FactionPreset }[] = []
+    const factionNames = new Set<string>()
+    for (const id of selectedModels) {
+      const faction = factionAssignments[id]
+      if (!faction) {
+        alert(`请为 ${AVAILABLE_MODELS.find(m => m.id === id)?.name || id} 分配阵营`)
+        return
+      }
+      assignments.push({ modelId: id, faction })
+      factionNames.add(faction.name)
+    }
+    if (factionNames.size < 2) {
+      alert('至少需要 2 个不同阵营')
+      return
+    }
+
+    setLoading(true)
+    setDebateRounds([])
+    setDebateRebuttalBuffer(new Map())
+    setCurrentDebateRound(0)
+
+    try {
+      const res = await fetch('/api/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, modelIds: selectedModels, mode: 'multi' }),
+      })
+      const data = await res.json()
+      const sid = data.session_id || data.sessionId
+      setSessionId(sid)
+      setLoading(false)
+      setIsDebating(true)
+      setDebateLoading(true)
+
+      const rtRes = await fetch(`/api/session/${sid}/faction-debate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assignments, maxRounds: fdMaxRounds }),
+      })
+      if (!rtRes.ok) {
+        const e = await rtRes.json()
+        throw new Error(e.detail || '启动辩论赛失败')
+      }
+
+      const reader = rtRes.body?.getReader()
+      if (!reader) throw new Error('No response body')
+
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let currentEvent = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() || ''
+
+        for (const line of lines) {
+          if (line.startsWith('event:')) {
+            currentEvent = line.slice(6).trim()
+            continue
+          }
+          if (!line.startsWith('data:')) { currentEvent = ''; continue }
+          const payload = line.slice(5).trim()
+          if (!payload) { currentEvent = ''; continue }
+          const etype = currentEvent
+          currentEvent = ''
+          if (!etype) continue
+          try {
+            const evt = JSON.parse(payload)
+
+            if (etype === 'debate:round:start') {
+              setCurrentDebateRound(evt.roundNumber)
+              setDebateLoading(false)
+            } else if (etype === 'debate:model:start') {
+              const rid = evt.rebuttalId
+              setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.set(rid, ''); return m })
+              setDebateRounds(prev => {
+                const updated = [...prev]
+                const rn = evt.roundNumber || 1
+                const ri = updated.findIndex(r => r.roundNumber === rn)
+                const reb: Rebuttal = {
+                  id: rid, modelId: evt.modelId, targetModelId: null,
+                  content: '', quotedText: null,
+                  timestamp: evt.timestamp || new Date().toISOString(),
+                  isComplete: false, icon: evt.icon, color: evt.color,
+                }
+                if (ri === -1) { updated.push({ roundNumber: rn, rebuttals: [reb], timestamp: evt.timestamp || new Date().toISOString() }) }
+                else if (!updated[ri].rebuttals.some(r => r.id === rid)) { updated[ri] = { ...updated[ri], rebuttals: [...updated[ri].rebuttals, reb] } }
+                return updated
+              })
+            } else if (etype === 'debate:model:chunk') {
+              const rid = evt.rebuttalId
+              const chunk = evt.chunk || ''
+              setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.set(rid, (m.get(rid) || '') + chunk); return m })
+            } else if (etype === 'debate:model:end') {
+              const rid = evt.rebuttalId
+              const reb: Rebuttal = {
+                id: rid, modelId: evt.modelId, targetModelId: null,
+                content: evt.content || '', quotedText: null,
+                timestamp: evt.timestamp, isComplete: true,
+                icon: evt.icon, color: evt.color,
+              }
+              setDebateRounds(prev => {
+                const updated = [...prev]
+                const rn = evt.roundNumber || 1
+                const ri = updated.findIndex(r => r.roundNumber === rn)
+                if (ri === -1) updated.push({ roundNumber: rn, rebuttals: [reb], timestamp: evt.timestamp })
+                else {
+                  const rebuttals = [...updated[ri].rebuttals]
+                  const idx = rebuttals.findIndex(r => r.id === rid)
+                  if (idx !== -1) rebuttals[idx] = reb
+                  else rebuttals.push(reb)
+                  updated[ri] = { ...updated[ri], rebuttals }
+                }
+                return updated
+              })
+              setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.delete(rid); return m })
+            } else if (etype === 'debate:complete') {
+              setIsDebating(false)
+              setDebateLoading(false)
+            } else if (etype === 'debate:error') {
+              setIsDebating(false)
+              setDebateLoading(false)
+              alert(`辩论赛出错: ${evt.error}`)
+            }
+          } catch { /* skip malformed JSON */ }
+        }
+      }
+    } catch (e) {
+      alert(`启动辩论赛失败: ${e instanceof Error ? e.message : '未知错误'}`)
+      setIsDebating(false)
+      setDebateLoading(false)
+      setLoading(false)
+    }
+  }, [question, selectedModels, factionAssignments, fdMaxRounds])
+
   // ── Summary handler ──────────────────────────────────────────────
   const generateSummary = useCallback(async () => {
-    if (!sessionId || !Object.keys(modelResponses).length) return
+    if (!sessionId) return
     setSummaryLoading(true)
     setShowSummary(true)
     try {
-      const res = await fetch(`/api/session/${sessionId}/summary`, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+      const url = debateScenario === 'faction_debate'
+        ? `/api/session/${sessionId}/faction-summary`
+        : `/api/session/${sessionId}/summary`
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
 
       // 先克隆响应，避免流被消费
       const resClone = res.clone()
@@ -531,7 +682,9 @@ export function useAppState() {
     rtMode, setRtMode, rtUnifiedRole, setRtUnifiedRole,
     rtFreeAssignments, setRtFreeAssignments, rtSingleModelRoles, setRtSingleModelRoles,
     rtMaxRounds, setRtMaxRounds,
+    // Faction debate (Tab 3)
+    factionAssignments, setFactionAssignments, fdMaxRounds, setFdMaxRounds,
     // Handlers
-    handleSubmit, startDebate, startDebateWithRounds, startRoundTableSession, stopDebate, generateSummary, expandModels, saveToHistory,
+    handleSubmit, startDebate, startDebateWithRounds, startRoundTableSession, startFactionDebateSession, stopDebate, generateSummary, expandModels, saveToHistory,
   }
 }

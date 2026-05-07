@@ -157,3 +157,24 @@ export interface MultiRoundTableRequest {
   assignments: ModelRoleAssignment[];
   maxRounds: number;
 }
+
+/**
+ * 阵营预设
+ */
+export interface FactionPreset {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  description?: string;
+}
+
+export interface ModelFactionAssignment {
+  modelId: string;
+  faction: FactionPreset;
+}
+
+export interface FactionDebateRequest {
+  assignments: ModelFactionAssignment[];
+  maxRounds: number;
+}

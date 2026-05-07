@@ -343,6 +343,135 @@ async def generate_summary(session_id: str, request: Request):
             "modelId": result["model_id"], "timestamp": time.time()}
 
 
+# ── Faction Debate (辩论赛) ─────────────────────────────────────────────
+
+class FactionAssignment(BaseModel):
+    modelId: str
+    faction: dict  # {id, name, icon, color, description}
+
+
+class FactionDebateRequest(BaseModel):
+    assignments: List[FactionAssignment]
+    maxRounds: int = 2
+
+
+@router.get("/api/faction-debate/preset-factions")
+async def get_preset_factions():
+    from ..services.faction_debate import FACTION_PRESETS
+    return {"factions": FACTION_PRESETS}
+
+
+@router.post("/api/session/{session_id}/faction-debate")
+async def start_faction_debate(session_id: str, req: FactionDebateRequest, request: Request):
+    svc = request.app.state.session_svc
+    faction_svc = request.app.state.faction_svc
+    ctx = svc.get_session(session_id)
+    if not ctx:
+        raise HTTPException(404, "Session not found")
+
+    if len(req.assignments) < 2:
+        raise HTTPException(400, "至少需要 2 个模型参与辩论赛")
+
+    # Validate unique factions ≥ 2
+    faction_names = set(a.faction.get("name", "") for a in req.assignments)
+    if len(faction_names) < 2:
+        raise HTTPException(400, "至少需要 2 个不同阵营")
+
+    assignments = []
+    for a in req.assignments:
+        if a.modelId not in svc.scaler.adapters:
+            raise HTTPException(400, f"模型 {a.modelId} 未配置")
+        adapter = svc.scaler.adapters[a.modelId]
+        assignments.append((a.modelId, adapter, a.faction))
+
+    ctx.metadata["debateMode"] = "faction_debate"
+    ctx.metadata["debateRounds"] = []
+    ctx.metadata["_seen"] = set()
+
+    async def generate():
+        try:
+            async for event in faction_svc.start_faction_debate(
+                session_id=session_id, question=ctx.question,
+                assignments=assignments, max_rounds=req.maxRounds,
+            ):
+                etype = event.get("event", "")
+                if etype == "debate:mode":
+                    yield sse("debate:mode", {"mode": "faction_debate", "timestamp": event.get("timestamp")})
+                elif etype == "debate:round:start":
+                    yield sse("debate:round:start", {
+                        "roundNumber": event.get("round"), "totalRounds": event.get("total_rounds"),
+                        "timestamp": event.get("timestamp")
+                    })
+                elif etype in ("model:start", "model:chunk", "model:end", "model:error"):
+                    rid = event.get("role_id", "")
+                    if etype == "model:start":
+                        seen = ctx.metadata.setdefault("_seen_fd", set())
+                        if rid not in seen:
+                            seen.add(rid)
+                            yield sse("debate:model:start", {
+                                "rebuttalId": rid, "modelId": event.get("model_id"), "role": event.get("role"),
+                                "color": event.get("color"), "icon": event.get("icon"),
+                                "roundNumber": event.get("round", 1), "timestamp": event.get("timestamp")
+                            })
+                    elif etype == "model:chunk":
+                        chunk = event.get("data", {}).get("chunk", "")
+                        if chunk:
+                            yield sse("debate:model:chunk", {
+                                "rebuttalId": rid, "modelId": event.get("model_id"),
+                                "chunk": chunk, "timestamp": event.get("timestamp")
+                            })
+                    elif etype == "model:end":
+                        yield sse("debate:model:end", {
+                            "rebuttalId": rid, "modelId": event.get("model_id"),
+                            "role": event.get("role"), "roundNumber": event.get("round", 1),
+                            "content": event.get("content", ""), "timestamp": event.get("timestamp"),
+                            "icon": event.get("icon"), "color": event.get("color"),
+                        })
+                        save_rebuttal(ctx, event)
+                    elif etype == "model:error":
+                        yield sse("debate:error", {"error": event.get("error"), "modelId": event.get("model_id"), "timestamp": event.get("timestamp")})
+                elif etype == "debate:round:end":
+                    yield sse("debate:round:end", {"roundNumber": event.get("round"), "timestamp": event.get("timestamp")})
+            yield sse("debate:complete", {"totalRounds": req.maxRounds, "timestamp": time.time()})
+        except Exception as e:
+            yield sse("debate:error", {"error": str(e), "timestamp": time.time()})
+
+    return StreamingResponse(generate(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "Connection": "keep-alive",
+                                      "X-Accel-Buffering": "no"})
+
+
+@router.post("/api/session/{session_id}/faction-summary")
+async def generate_faction_summary(session_id: str, request: Request):
+    svc = request.app.state.session_svc
+    faction_svc = request.app.state.faction_svc
+    ctx = svc.get_session(session_id)
+    if not ctx:
+        raise HTTPException(404, "Session not found")
+
+    debate_rounds = ctx.metadata.get("debateRounds", [])
+    if not debate_rounds:
+        raise HTTPException(400, "需要先完成辩论赛才能生成裁判总结")
+
+    summarizer_id = svc.get_summarizer() or "MiniMax-M2.5-highspeed"
+    if summarizer_id not in svc.scaler.adapters:
+        raise HTTPException(400, f"裁判模型 {summarizer_id} 未配置")
+
+    result = await faction_svc.generate_faction_summary(
+        question=ctx.question,
+        debate_records=debate_rounds,
+        summarizer_adapter=svc.scaler.adapters[summarizer_id],
+        summarizer_model_id=summarizer_id,
+    )
+
+    if "error" in result:
+        raise HTTPException(500, result["error"])
+
+    return {"sessionId": session_id,
+            "summary": InputFilter().sanitize_output(result["raw_summary"]),
+            "modelId": result["model_id"], "timestamp": time.time()}
+
+
 @router.get("/api/round-table/preset-roles")
 async def get_preset_roles():
     """返回预设角色池"""

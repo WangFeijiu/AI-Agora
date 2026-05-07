@@ -15,6 +15,7 @@ import { BatchPanel } from './components/BatchPanel'
 import { RoundTableAnimation } from './components/RoundTableAnimation'
 import { RoleAssignment } from './components/RoleAssignment'
 import { SharePage } from './components/SharePage'
+import { FactionAssignment } from './components/FactionAssignment'
 
 interface ModelResponse {
   modelId: string
@@ -168,6 +169,8 @@ function App() {
   const [showBatch, setShowBatch] = useState(false)
 
   const isRoundTable = s.debateScenario === 'round_table'
+  const isFactionDebate = s.debateScenario === 'faction_debate'
+  const isDebateMode = isRoundTable || isFactionDebate
 
   // Round table submit validation
   const canStartRoundTable = s.selectedModels.length >= 1 && !!s.question.trim() && (() => {
@@ -179,6 +182,13 @@ function App() {
       return s.selectedModels.every(id => !!s.rtFreeAssignments[id])
     }
     return true // default mode
+  })()
+
+  // Faction debate submit validation
+  const canStartFactionDebate = s.selectedModels.length >= 2 && !!s.question.trim() && (() => {
+    if (!s.selectedModels.every(id => !!s.factionAssignments[id])) return false
+    const factionNames = new Set(s.selectedModels.map(id => s.factionAssignments[id]?.name))
+    return factionNames.size >= 2
   })()
 
   return (
@@ -260,12 +270,26 @@ function App() {
               <div className="font-medium">圆桌会谈</div>
               <div className="text-xs text-gray-400 mt-1">多模型角色协作，专家视角讨论</div>
             </button>
+
+            <button
+              onClick={() => s.setDebateScenario('faction_debate')}
+              disabled={s.loading || s.streaming}
+              className={`flex-1 min-w-[200px] px-6 py-4 rounded-lg border-2 transition-all ${
+                s.debateScenario === 'faction_debate'
+                  ? 'border-red-500 bg-red-900/30'
+                  : 'border-gray-600 bg-gray-700 hover:border-gray-500'
+              } disabled:opacity-50`}
+            >
+              <div className="text-xl mb-1">⚔️</div>
+              <div className="font-medium">辩论赛</div>
+              <div className="text-xs text-gray-400 mt-1">多阵营对抗辩论，Meta裁判评分</div>
+            </button>
           </div>
         </div>
 
         {/* Question Form */}
         <div className="bg-gray-800 rounded-xl p-6 shadow-lg mb-6">
-          <form onSubmit={isRoundTable ? (e) => { e.preventDefault(); s.startRoundTableSession() } : s.handleSubmit} className="space-y-5">
+          <form onSubmit={isRoundTable ? (e) => { e.preventDefault(); s.startRoundTableSession() } : isFactionDebate ? (e) => { e.preventDefault(); s.startFactionDebateSession() } : s.handleSubmit} className="space-y-5">
             {/* 模型选择 */}
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-3">
@@ -307,7 +331,7 @@ function App() {
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <p className="text-xs text-gray-500">
-                  已选择 {s.selectedModels.length} 个模型{isRoundTable && s.selectedModels.length < 1 && '（请至少选择 1 个模型）'}
+                  已选择 {s.selectedModels.length} 个模型{isDebateMode && s.selectedModels.length < (isFactionDebate ? 2 : 1) && `（${isFactionDebate ? '辩论赛需要至少 2 个' : '请至少选择 1 个'}模型）`}
                 </p>
                 <div className="flex gap-3">
                   {s.selectedModels.length > 0 && (
@@ -370,11 +394,40 @@ function App() {
               </div>
             )}
 
+            {/* 阵营分配 (Tab 3 only) */}
+            {isFactionDebate && s.selectedModels.length >= 2 && (
+              <div className="bg-gray-750 rounded-lg p-4 border border-gray-700">
+                <label className="block text-sm font-medium text-gray-300 mb-3">
+                  阵营分配
+                </label>
+                <FactionAssignment
+                  selectedModels={s.selectedModels}
+                  availableModels={s.AVAILABLE_MODELS}
+                  assignments={s.factionAssignments}
+                  onAssignmentsChange={s.setFactionAssignments}
+                  disabled={s.loading || s.streaming}
+                />
+                <div className="mt-4 flex items-center gap-4">
+                  <label className="text-sm text-gray-400">辩论轮次</label>
+                  <select
+                    value={s.fdMaxRounds}
+                    onChange={e => s.setFdMaxRounds(Number(e.target.value))}
+                    disabled={s.loading || s.streaming}
+                    className="px-3 py-1.5 bg-gray-700 border border-gray-600 rounded-lg text-sm focus:outline-none focus:border-red-500"
+                  >
+                    {[1, 2, 3].map(n => (
+                      <option key={n} value={n}>{n} 轮</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
             {/* 问题输入 */}
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-2">输入你的问题</label>
-              {!isRoundTable && <PromptTemplateBar onApply={(text) => s.setQuestion(text)} />}
-              <div className={!isRoundTable ? 'mt-4' : ''}>
+              {!isRoundTable && !isFactionDebate && <PromptTemplateBar onApply={(text) => s.setQuestion(text)} />}
+              <div className={!isRoundTable && !isFactionDebate ? 'mt-4' : ''}>
                 <textarea
                   value={s.question}
                   onChange={e => s.setQuestion(e.target.value)}
@@ -386,7 +439,20 @@ function App() {
             </div>
 
             {/* 提交按钮 */}
-            {isRoundTable ? (
+            {isFactionDebate ? (
+              <button
+                type="submit"
+                disabled={
+                  s.loading || s.streaming ||
+                  !s.question.trim() ||
+                  s.selectedModels.length < 2 ||
+                  !canStartFactionDebate
+                }
+                className="w-full px-6 py-3 bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-700 hover:to-orange-700 disabled:from-gray-600 disabled:to-gray-600 disabled:cursor-not-allowed rounded-lg font-medium transition-all shadow-lg hover:shadow-xl"
+              >
+                {s.loading ? '创建会话中...' : s.streaming ? '辩论赛进行中...' : '开始辩论赛'}
+              </button>
+            ) : isRoundTable ? (
               <button
                 type="submit"
                 disabled={
@@ -453,8 +519,8 @@ function App() {
           />
         )}
 
-        {/* Tab 2: 圆桌会谈 — RoundTableAnimation */}
-        {isRoundTable && s.debateRounds.length > 0 && (
+        {/* Tab 2/3: RoundTableAnimation */}
+        {isDebateMode && s.debateRounds.length > 0 && (
           <RoundTableAnimation
             debateRounds={s.debateRounds}
             rebuttalBuffer={s.debateRebuttalBuffer}
@@ -464,7 +530,7 @@ function App() {
         )}
 
         {/* Summary Button */}
-        {(isRoundTable ? s.debateRounds.length > 0 : hasResponses) && !s.streaming && !s.debateLoading && !s.isDebating && (
+        {(isDebateMode ? s.debateRounds.length > 0 : hasResponses) && !s.streaming && !s.debateLoading && !s.isDebating && (
           <div className="mt-8 flex gap-3">
             <button onClick={() => s.summaryData ? s.setShowSummary(true) : s.generateSummary()} disabled={s.summaryLoading}
               className="flex-1 px-6 py-4 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 disabled:from-gray-600 disabled:to-gray-600 rounded-lg font-medium transition-all flex items-center justify-center gap-2">

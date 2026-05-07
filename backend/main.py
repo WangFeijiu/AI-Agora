@@ -20,6 +20,7 @@ from backend.adapters import (
 )
 from backend.services import SessionService, StreamingService, DebateService, SummaryService, AdminService
 from backend.services.round_table import round_table_service
+from backend.services.faction_debate import FactionDebateService
 from backend.services.history import history_service
 from backend.repositories import create_repository
 from backend.routers import sessions, debate, admin, costs, routing, batch
@@ -103,6 +104,7 @@ async def lifespan(app: FastAPI):
     app.state.summary_svc = SummaryService()
     app.state.admin_svc = admin_svc
     app.state.round_table_svc = round_table_service
+    app.state.faction_svc = FactionDebateService()
     app.state.history_svc = history_service
     app.state.model_display = MODEL_DISPLAY
     app.state.system_prompt = SYSTEM_PROMPT

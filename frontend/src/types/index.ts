@@ -69,6 +69,9 @@ export type {
   RoundTableRoleParam,
   ModelRoleAssignment,
   MultiRoundTableRequest,
+  FactionPreset,
+  ModelFactionAssignment,
+  FactionDebateRequest,
 } from './debate';
 
 export { DebateEventType } from './debate';
