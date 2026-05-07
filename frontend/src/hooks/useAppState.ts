@@ -173,8 +173,14 @@ export function useAppState() {
       es.addEventListener('model:stream:end', (event) => {
         try {
           const d = JSON.parse(event.data)
-          if (d.modelId && d.tokenCount) {
-            setModelTokenCounts(prev => ({ ...prev, [d.modelId]: d.tokenCount }))
+          if (d.modelId) {
+            if (d.tokenCount) {
+              setModelTokenCounts(prev => ({ ...prev, [d.modelId]: d.tokenCount }))
+            }
+            setModelResponses(prev => ({
+              ...prev,
+              [d.modelId]: { ...prev[d.modelId], streaming: false, completed: true },
+            }))
           }
         } catch { /* ignore */ }
       })
@@ -225,9 +231,9 @@ export function useAppState() {
       })
       setDebateRebuttalBuffer(prev => { const m = new Map(prev); m.delete(p.rebuttalId); return m })
     },
-    onRoundEnd: () => {},
-    onComplete: () => { setIsDebating(false); setDebateLoading(false) },
-    onError: (p) => { setIsDebating(false); setDebateLoading(false); alert(`辩论出错: ${p.error}`) },
+    onRoundEnd: () => { setDebateRebuttalBuffer(new Map()) },
+    onComplete: () => { setIsDebating(false); setDebateLoading(false); setDebateRebuttalBuffer(new Map()) },
+    onError: (p) => { setIsDebating(false); setDebateLoading(false); setDebateRebuttalBuffer(new Map()); alert(`辩论出错: ${p.error}`) },
   })
 
   // ── Debate handlers (Tab 1) ──────────────────────────────────────

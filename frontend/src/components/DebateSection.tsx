@@ -136,7 +136,7 @@ export const DebateSection: React.FC<Props> = ({
                         <span className="font-medium text-red-400">
                           {displayName}
                         </span>
-                        {streamContent && !rebuttal.isComplete && (
+                        {isDebating && streamContent && !rebuttal.isComplete && (
                           <span className="flex items-center gap-2 text-xs text-blue-400">
                             <span className="w-2 h-2 bg-blue-400 rounded-full animate-pulse" />生成中...
                           </span>
