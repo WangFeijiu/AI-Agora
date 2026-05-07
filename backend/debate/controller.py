@@ -503,17 +503,6 @@ class DebateController:
                 round_contents[adapter.model_id] = content
                 round_tokens[adapter.model_id] = tokens
 
-                # 发送模型完成事件
-                await output_queue.put({
-                    "event": "debate:model:end",
-                    "session_id": session_id,
-                    "round": round_num,
-                    "model_id": adapter.model_id,
-                    "content": content,
-                    "token_count": tokens,
-                    "timestamp": time.time()
-                })
-
             # 创建输出队列
             output_queue: asyncio.Queue = asyncio.Queue()
 
@@ -530,7 +519,7 @@ class DebateController:
                     event = await asyncio.wait_for(output_queue.get(), timeout=1.0)
                     yield event
 
-                    if event.get("event") == "debate:model:end":
+                    if event.get("data", {}).get("is_complete"):
                         completed_models += 1
 
                 except asyncio.TimeoutError:
@@ -540,6 +529,19 @@ class DebateController:
 
             # 等待所有任务完成
             await all_tasks
+
+            # 发送每个模型的完成事件
+            for adapter in adapters:
+                if adapter.model_id in round_contents:
+                    yield {
+                        "event": "debate:model:end",
+                        "session_id": session_id,
+                        "round": round_num,
+                        "model_id": adapter.model_id,
+                        "content": round_contents[adapter.model_id],
+                        "token_count": round_tokens.get(adapter.model_id, 0),
+                        "timestamp": time.time()
+                    }
 
             # 保存轮次记录
             for adapter in adapters:

@@ -58,7 +58,7 @@ export const ResponseGrid: React.FC<Props> = ({ models, selectedModels, response
               className="w-full px-4 mb-6"
               style={{ minWidth: '420px', flex: `${cols > 1 ? 1 : 'none'}` }}
             >
-              <div className={`bg-gray-800 rounded-xl border-2 ${borderColor} overflow-hidden h-full`}>
+              <div className={`bg-gray-800 rounded-xl border-2 ${borderColor} overflow-hidden h-full flex flex-col`}>
                 {/* 头部 */}
                 <div className={`px-5 py-4 bg-gradient-to-r ${colorClass}`}>
                   <div className="flex items-center justify-between">
@@ -121,14 +121,14 @@ export const ResponseGrid: React.FC<Props> = ({ models, selectedModels, response
                 </div>
 
                 {/* 底部 */}
-                {r?.content && (
-                  <div className="px-5 py-3 bg-gray-750 border-t border-gray-700 flex items-center justify-between text-sm text-gray-500">
-                    <div className="flex items-center gap-3">
-                      <span>{r.content.length} 字符</span>
-                      {tokenCounts?.[modelId] && (
-                        <span className="text-blue-400">~{tokenCounts[modelId].toLocaleString()} tokens</span>
-                      )}
-                    </div>
+                <div className="mt-auto px-5 py-3 bg-gray-750 border-t border-gray-700 flex items-center justify-between text-sm text-gray-500">
+                  <div className="flex items-center gap-3">
+                    <span>{r?.content?.length || 0} 字符</span>
+                    {tokenCounts?.[modelId] && (
+                      <span className="text-blue-400">~{tokenCounts[modelId].toLocaleString()} tokens</span>
+                    )}
+                  </div>
+                  {r?.content && (
                     <button
                       onClick={() => navigator.clipboard.writeText(r.content)}
                       className="px-3 py-1 hover:bg-gray-700 rounded transition-colors"
@@ -136,8 +136,8 @@ export const ResponseGrid: React.FC<Props> = ({ models, selectedModels, response
                     >
                       📋 复制
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             </div>
           )
