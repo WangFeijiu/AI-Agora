@@ -616,17 +616,20 @@ function RoundCard({ round, roleConfigs }: { round: DebateRound; roleConfigs: Ro
             </div>
 
             {/* Content */}
-            <div style={{
-              fontSize: '0.8rem', color: 'rgba(255,255,255,0.68)', lineHeight: 1.6,
-              maxHeight: isExpanded ? 400 : 80,
+            <div className="rt-card-scroll" style={{
+              fontSize: '0.82rem', color: 'rgba(255,255,255,0.75)', lineHeight: 1.7,
+              maxHeight: isExpanded ? 420 : 80,
               overflowY: isExpanded ? 'auto' : 'hidden',
               overflowX: 'hidden',
               wordBreak: 'break-word',
               transition: 'max-height 0.3s ease',
+              padding: isExpanded ? '0 4px' : 0,
             }}>
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {reb.content || '暂无内容'}
-              </ReactMarkdown>
+              <div className="rt-card-content">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {reb.content || '暂无内容'}
+                </ReactMarkdown>
+              </div>
             </div>
 
             {/* Expand toggle */}
@@ -634,11 +637,12 @@ function RoundCard({ round, roleConfigs }: { round: DebateRound; roleConfigs: Ro
               <button
                 onClick={() => toggleExpand(reb.id)}
                 style={{
-                  marginTop: 8, fontSize: '0.65rem', color: cfg.color,
-                  background: 'none', border: 'none', cursor: 'pointer', padding: 0,
+                  marginTop: 8, fontSize: '0.7rem', color: cfg.color,
+                  background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0',
+                  opacity: 0.8,
                 }}
               >
-                {isExpanded ? '收起 ↑' : '展开 ↓'}
+                {isExpanded ? '收起 ↑' : '展开全文 ↓'}
               </button>
             )}
           </motion.div>
