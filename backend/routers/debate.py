@@ -427,7 +427,7 @@ async def start_faction_debate(session_id: str, req: FactionDebateRequest, reque
                             "content": event.get("content", ""), "timestamp": event.get("timestamp"),
                             "icon": event.get("icon"), "color": event.get("color"),
                         })
-                        save_rebuttal(ctx, event)
+                        save_rebuttal(ctx, rid, event.get("model_id", ""), event.get("round", 1), event.get("content", ""))
                     elif etype == "model:error":
                         yield sse("debate:error", {"error": event.get("error"), "modelId": event.get("model_id"), "timestamp": event.get("timestamp")})
                 elif etype == "debate:round:end":
