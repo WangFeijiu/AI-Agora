@@ -406,8 +406,15 @@ function SpeechBubble({ config, content, streamingContent, isActive, position, c
   containerSize: number
 }) {
   const prefersReduced = useReducedMotion()
+  const scrollRef = React.useRef<HTMLDivElement>(null)
   const display = streamingContent || content
   if (!display) return null
+
+  // Auto-scroll to bottom when content changes
+  React.useEffect(() => {
+    const el = scrollRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [display])
 
   const cx = containerSize / 2
   const isRight = position.x >= cx
@@ -452,11 +459,13 @@ function SpeechBubble({ config, content, streamingContent, isActive, position, c
           {config.roleName || getLogoConfig(config.modelId).vendor}
         </div>
 
-        <div style={{
+        <div ref={scrollRef} className="rt-bubble-scroll" style={{
           fontSize: '0.78rem', color: 'rgba(255,255,255,0.82)',
           lineHeight: 1.5, flex: 1, overflowY: 'auto', overflowX: 'hidden',
           wordBreak: 'break-word',
           minHeight: 0,
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
         }}>
           {display}
           {isActive && (

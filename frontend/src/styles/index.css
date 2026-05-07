@@ -97,3 +97,11 @@ body {
     animation: none !important;
   }
 }
+
+/* Hide scrollbar for round table speech bubbles */
+.rt-bubble-scroll::-webkit-scrollbar {
+  display: none;
+}
+    animation: none !important;
+  }
+}
