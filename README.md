@@ -1,132 +1,182 @@
-# 🧠 AI 决策与辩论协作系统
+# AI-Agora 🎭
 
-> 让多个大语言模型互相辩论，帮助你做出更好的决策
+> 多模型智能体协作平台 — 让 GPT-4、Claude、GLM、Kimi 等大模型同台辩论，形成集体智慧
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/yourusername/aidebate)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
-[![React](https://img.shields.io/badge/react-18+-61dafb.svg)](https://reactjs.org/)
+[![Python](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-green.svg)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18+-61dafb.svg)](https://reactjs.org/)
 
 ---
 
-## 📖 简介
+## 📖 项目简介
 
-AI 决策与辩论协作系统是一个创新的工具，它让多个大语言模型（如 GPT-4、Claude、Gemini）同时回答你的问题，然后让它们互相辩论，最后由一个 Meta-Model 汇总所有观点并给出决策建议。
+AI-Agora 是一个创新的多模型协作平台，让多个大语言模型同时回答问题，然后进行辩论与交叉审视，最后由 Meta-Model 汇总观点给出决策建议。
 
-## 🧠 一句话定位
+**核心理念**：不是让一个模型更聪明，而是让多个模型形成可治理的集体智慧。
 
-**不是“让一个模型更聪明”，而是“让多个模型形成可治理的集体智慧”。**
+---
 
-## 🌐 新一代多模型智能体协作平台
+## ✨ 核心特性
 
-一个面向复杂决策与高强度推理场景的  **多模型 · 多智能体协同系统** ，支持从配置、运行到决策的全流程治理。
+### 🎯 三大辩论模式
 
-* **🧩 模型与智能体治理**
+#### 1. 多模型竞争辩论 (Tab 1)
+- 多个模型同时回答问题
+- 支持顺序/并发两种辩论模式
+- 三种策略：自由辩论、批判审查、保守辩护
+- Meta-Model 汇总分析
 
-  后台统一配置可用模型与智能体能力，支持角色定义、模型绑定、权限与策略控制
-* **🚀 多模型并发运行**
+#### 2. 圆桌会谈 (Tab 2)
+- 单模型扮演多角色讨论
+- 10 个预设专家角色（经济学家、工程师、律师、哲学家等）
+- 支持多模型多角色协作
 
-  同时调度最多 10 个大语言模型，充分利用不同模型的专长与差异
-* **🔄 动态弹性扩容**
+#### 3. 多阵营辩论赛 (Tab 3) ⚔️
+- 将模型分配到不同阵营（支持/反对/中立）
+- 同阵营并发，跨阵营轮流交锋
+- Meta 裁判评分与综合建议
 
-  从单模型模式无缝升级为多模型协作，按任务复杂度自动调整规模
-* **⚔️ 可控辩论与交叉审视**
+### 🤖 支持的模型
 
-  智能体之间相互质询、反驳与补强，主动暴露推理漏洞与盲区
-* **📊 Meta-Model 决策汇总**
+- **OpenAI**: GPT-4, GPT-5.4
+- **Anthropic**: Claude Opus 4.6, Claude Sonnet 4.6
+- **智谱AI**: GLM-4-Flash
+- **MiniMax**: M2.5-highspeed
+- **Kimi**: K2-Thinking (Anthropic 兼容 API)
+- **Google**: Gemini 3 Flash
 
-  高阶模型分析分歧与共识，综合多方观点给出可执行决策建议
-* **⚡ 全流程流式输出**
+### 🚀 高级功能
 
-  实时呈现推理过程与中间结论，提升透明度与可解释性
-* **🎨 高质量交互体验**
+- ✅ 实时流式输出（SSE）
+- ✅ 成本追踪与分析
+- ✅ 批量处理（CSV 上传）
+- ✅ 会话历史管理
+- ✅ 动态模型扩容
+- ✅ 提示词模板管理
+- ✅ 健康监控与故障转移
+- ✅ Prompt 注入防御（18 种攻击场景）
 
-  精致界面设计，流畅动画与清晰结构，适配长时间复杂交互
-* **🔒 企业级安全与可靠性**
-
-  完整的安全审计、权限隔离与测试覆盖，保障系统稳定运行
+---
 
 ## 🚀 快速开始
 
-### 前置要求
+### 环境要求
 
-- Python 3.11+
-- Node.js 18+
-- 至少一个大语言模型的 API Key
+- Python 3.9+
+- Node.js 16+
+- PostgreSQL (可选，不配置则使用内存存储)
 
-### 5 分钟安装
+### 安装步骤
 
 ```bash
 # 1. 克隆仓库
-git clone <repository-url>
+git clone https://github.com/WangFeijiu/AI-Agora.git
 cd AI-Agora
 
 # 2. 配置环境变量
 cp .env.example .env
-# 编辑 .env 文件，添加你的 API Keys
+# 编辑 .env，添加各模型的 API Keys
 
 # 3. 安装后端依赖
-cd backend
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 
 # 4. 安装前端依赖
-cd ../frontend
+cd frontend
 npm install
 
 # 5. 启动后端（终端 1）
 cd ../backend
-uvicorn main:app --reload
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 # 6. 启动前端（终端 2）
 cd ../frontend
 npm run dev
 ```
 
-### 访问系统
+访问 `http://localhost:5173` 即可使用。
 
-- 🌐 前端界面: http://localhost:3000
-- 🔧 后端 API: http://localhost:8000
-- 📚 API 文档: http://localhost:8000/docs
+### 环境变量配置
 
-**详细指南**: 查看 [QUICKSTART.md](./QUICKSTART.md)
+在 `.env` 文件中配置以下 API Keys：
+
+```bash
+# OpenAI
+OPENAI_API_KEY=sk-...
+
+# Anthropic Claude
+ANTHROPIC_API_KEY=sk-ant-...
+
+# 智谱 GLM
+GLM_API_KEY=...
+
+# MiniMax
+MINIMAX_API_KEY=...
+
+# Kimi (使用 Anthropic 兼容 API)
+KIMI_API_KEY=...
+
+# 数据库（可选，不配置则使用内存存储）
+DATABASE_URL=postgresql://user:password@localhost:5432/aidebate
+
+# 安全密钥（用于加密 API Keys）
+MASTER_KEY=your-32-character-secret-key
+```
 
 ---
 
 ## 💡 使用示例
 
-### 场景 1: 技术决策
+### 示例 1: 多模型辩论
 
-**问题**: "我应该使用 React 还是 Vue 来构建我的新项目？"
+1. 选择 Tab 1 "多模型辩论"
+2. 选择 2+ 个模型（如 GPT-4 + Claude）
+3. 输入问题："人工智能会取代人类工作吗？"
+4. 点击"开始提问"查看各模型回答
+5. 点击"开始辩论"观看模型互相反驳
+6. 点击"生成决策建议"查看 Meta 汇总
 
-**系统流程**:
+### 示例 2: 圆桌会谈
 
-1. GPT-4、Claude、Gemini 同时给出建议
-2. 触发辩论，模型互相指出对方观点的不足
-3. Meta-Model 汇总：
-   - ✅ 共识点：两者都是优秀的框架
-   - ⚠️ 冲突点：生态系统成熟度、学习曲线
-   - 💡 推荐方案：根据团队经验选择
+1. 选择 Tab 2 "圆桌会谈"
+2. 选择 1 个模型
+3. 分配多个角色（经济学家、工程师、律师）
+4. 输入问题："如何评估一个创业项目？"
+5. 观看各角色从不同视角分析
 
-### 场景 2: 商业分析
+### 示例 3: 多阵营辩论
 
-**问题**: "我应该进入 AI 教育市场吗？"
-
-**系统流程**:
-
-1. 多个模型从不同角度分析（市场、技术、竞争）
-2. 辩论阶段深入探讨风险和机会
-3. 结构化决策报告，包含风险提示
+1. 选择 Tab 3 "辩论赛"
+2. 选择 3+ 个模型
+3. 分配阵营（支持方、反对方、中立方）
+4. 输入辩题："远程办公是否应该成为常态？"
+5. 观看各阵营交锋
+6. 查看裁判评分
 
 ---
 
-## 🏗️ 系统架构
+## 🏗️ 技术架构
+
+### 后端技术栈
+- **框架**: FastAPI + Uvicorn
+- **异步**: asyncio + httpx
+- **数据库**: PostgreSQL / 内存存储
+- **安全**: Fernet 加密 + Prompt 注入防御
+
+### 前端技术栈
+- **框架**: React 18 + TypeScript
+- **样式**: Tailwind CSS
+- **动画**: Framer Motion
+- **构建**: Vite
+
+### 系统架构
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                      前端界面                            │
 │  React + TypeScript + Tailwind CSS + Framer Motion     │
 └─────────────────────────────────────────────────────────┘
-                          ↕ SSE / WebSocket
+                          ↕ SSE
 ┌─────────────────────────────────────────────────────────┐
 │                      后端引擎                            │
 │         Python + FastAPI + asyncio + httpx              │
@@ -136,8 +186,75 @@ npm run dev
                           ↕ API
 ┌─────────────────────────────────────────────────────────┐
 │                   大语言模型                             │
-│     OpenAI │ Anthropic │ Google │ ...                   │
+│     OpenAI │ Anthropic │ GLM │ Kimi │ MiniMax          │
 └─────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 🔌 API 文档
+
+### 核心端点
+
+| 方法 | 端点 | 功能 |
+|------|------|------|
+| POST | `/api/session` | 创建会话 |
+| GET | `/api/session/{id}/stream` | 流式获取模型输出 |
+| GET | `/api/session/{id}/debate` | 启动多模型辩论 |
+| POST | `/api/session/{id}/round-table` | 启动圆桌会谈 |
+| POST | `/api/session/{id}/faction-debate` | 启动多阵营辩论 |
+| POST | `/api/session/{id}/summary` | 生成汇总报告 |
+| GET | `/api/health` | 健康检查 |
+
+完整 API 文档：启动后端后访问 `http://localhost:8000/docs`
+
+---
+
+## 💰 成本模型
+
+### 默认定价（USD per 1M tokens）
+
+| 模型 | 输入价格 | 输出价格 |
+|------|---------|---------|
+| GPT-4 | $30 | $60 |
+| Claude Opus 4.6 | $15 | $75 |
+| GLM-4-Flash | $0.1 | $0.1 |
+| MiniMax M2.5 | $0.1 | $0.1 |
+| Kimi K2 | $2.0 | $10.0 |
+
+系统自动追踪每次会话的 Token 使用量和成本。
+
+---
+
+## 🛡️ 安全特性
+
+- ✅ **API Key 加密存储**（Fernet 加密）
+- ✅ **Prompt 注入防御**（18 种攻击场景检测）
+- ✅ **输入长度限制**
+- ✅ **内容审查**
+- ✅ **超时保护**
+
+---
+
+## 📁 项目结构
+
+```
+AI-Agora/
+├── backend/                 # 后端服务
+│   ├── adapters/           # 模型适配器
+│   ├── services/           # 业务逻辑
+│   ├── routers/            # API 路由
+│   ├── debate/             # 辩论引擎
+│   ├── repositories/       # 数据持久化
+│   └── main.py             # 应用入口
+├── frontend/                # 前端应用
+│   ├── src/
+│   │   ├── components/     # React 组件
+│   │   ├── hooks/          # 自定义 Hooks
+│   │   └── types/          # TypeScript 类型
+│   └── package.json
+├── .env.example            # 环境变量模板
+└── README.md
 ```
 
 ---
@@ -146,20 +263,17 @@ npm run dev
 
 | 指标       | 数值   |
 | ---------- | ------ |
-| 总文件数   | 177    |
-| 总代码行数 | 48,914 |
-| 后端模块   | 48     |
+| 总代码行数 | 48,914+ |
+| 后端文件   | 75     |
 | 前端组件   | 33     |
-| 测试文件   | 34     |
-| 文档文件   | 35+    |
-| 测试用例   | 30+    |
+| 支持模型   | 10+    |
 | 完成度     | 100%   |
 
 ---
 
 ## 🧪 测试
 
-### 运行所有测试
+### 运行测试
 
 ```bash
 # 后端单元测试
@@ -168,95 +282,22 @@ cd backend && pytest
 # 前端单元测试
 cd frontend && npm test
 
-# 并发压力测试
-cd tests/load && python run_tests.py --all
-
 # 端到端测试
 cd tests/e2e && npm test
-
-# 安全审计
-cd tests/security && python run_tests.py
 ```
 
 ### 测试覆盖
 
 - ✅ 并发压力测试（10 模型 × 1000 请求）
-- ✅ 内存泄漏检测
 - ✅ 端到端测试（12 个测试用例）
 - ✅ API Key 泄露检测
 - ✅ Prompt 注入防御（18 种攻击场景）
 
 ---
 
-## 📚 文档
+## 🤝 贡献指南
 
-### 核心文档
-
-- [快速开始指南](./QUICKSTART.md) - 5 分钟快速启动 ⭐ 推荐
-- [项目完成报告](./PROJECT_100_PERCENT_COMPLETE.md) - 完整的项目文档
-- [系统规划文档](./claude.md) - 详细的架构设计
-- [交付总结](./DELIVERY_SUMMARY.md) - 项目交付清单
-
-### 开发文档
-
-- [后端开发指南](./backend/README.md)
-- [前端开发指南](./frontend/README.md)
-- [API 契约](./contracts/api/API.contract.yaml)
-
-### 测试文档
-
-- [压力测试指南](./tests/load/README.md)
-- [E2E 测试指南](./tests/e2e/README.md)
-- [安全审计报告](./tests/security/security_audit.md)
-
----
-
-## 🔒 安全
-
-本项目经过完整的安全审计，包括：
-
-- ✅ API Key 加密存储（Fernet 加密）
-- ✅ Prompt 注入防御（18 种攻击场景测试）
-- ✅ 输入过滤和输出审查
-- ✅ 完整的安全审计报告
-
-**详细信息**: 查看 [安全审计报告](./tests/security/security_audit.md)
-
----
-
-## 🛠️ 技术栈
-
-### 后端
-
-- **语言**: Python 3.11+
-- **框架**: FastAPI
-- **异步**: asyncio
-- **HTTP 客户端**: httpx
-- **加密**: cryptography (Fernet)
-
-### 前端
-
-- **框架**: React 18+
-- **语言**: TypeScript
-- **样式**: Tailwind CSS
-- **动画**: Framer Motion
-- **状态管理**: Zustand
-- **代码编辑器**: Monaco Editor
-
-### 测试
-
-- **负载测试**: Locust
-- **E2E 测试**: Playwright
-- **单元测试**: pytest, Vitest
-- **安全扫描**: bandit, git-secrets
-
----
-
-## 🤝 贡献
-
-欢迎贡献！请先阅读 [贡献指南](CONTRIBUTING.md)。
-
-### 开发流程
+欢迎贡献代码、报告问题或提出建议！
 
 1. Fork 本仓库
 2. 创建特性分支 (`git checkout -b feature/AmazingFeature`)
@@ -266,43 +307,34 @@ cd tests/security && python run_tests.py
 
 ---
 
-## 📄 许可证
+## 📄 开源协议
 
-本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情。
+本项目采用 MIT 协议 - 详见 [LICENSE](LICENSE) 文件
 
 ---
 
 ## 🙏 致谢
 
-- OpenAI - GPT 系列模型
-- Anthropic - Claude 系列模型
-- Google - Gemini 系列模型
-- 所有开源项目的贡献者
+感谢以下开源项目：
+
+- [FastAPI](https://fastapi.tiangolo.com/)
+- [React](https://reactjs.org/)
+- [Tailwind CSS](https://tailwindcss.com/)
+- [Framer Motion](https://www.framer.com/motion/)
 
 ---
 
-## 📞 联系方式
+## 📧 联系方式
 
-- 📧 Email: your.email@example.com
-- 🐛 Issues: [GitHub Issues](https://github.com/yourusername/aidebate/issues)
-- 💬 Discussions: [GitHub Discussions](https://github.com/yourusername/aidebate/discussions)
-
----
-
-## 🌟 Star History
-
-如果这个项目对你有帮助，请给我们一个 ⭐️！
+- 项目主页: [https://github.com/WangFeijiu/AI-Agora](https://github.com/WangFeijiu/AI-Agora)
+- 问题反馈: [Issues](https://github.com/WangFeijiu/AI-Agora/issues)
 
 ---
 
-**版本**: v1.0.0
-**状态**: ✅ 生产就绪
-**最后更新**: 2026-03-17
+**版本**: v1.0.0  
+**状态**: ✅ 生产就绪  
+**最后更新**: 2024-05-19
 
 ---
 
-<p align="center">
-  Made with ❤️ by AI Planner & Claude Sonnet 4.5
-</p>
-
-**
+⭐ 如果这个项目对你有帮助，请给个 Star！
